@@ -3,7 +3,13 @@
 -- (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 -- Labels here are 1..n and "?" is 0 (enuf.py: 0..n-1 and -1), since
 -- Lua lists start at 1. So "unknown" is always label < 1.
-local help = [[
+-- One private namespace, so nothing below needs "local": writes
+-- land in M, reads fall back to _G. _ENV is 5.2+; setfenv is 5.1
+-- and LuaJIT. The module is M itself, returned at the end.
+local M = setmetatable({}, {__index=_G})
+local _ENV = M; if (setfenv) { setfenv(1, M) }
+
+help = [[
 enuf: lightweight ensemble trees for classification, regression
 
 Options:
@@ -18,119 +24,113 @@ Options:
   rf=True           cols per cut: sqrt(|x|); regression |x|/3
   p=2               Minkowski exponent for x-distance
 ]]
-local ceil, exp, floor, log = math.ceil, math.exp, math.floor, math.log
-local sqrt, max, min, abs, inf = math.sqrt, math.max, math.min, math.abs, 1/0
-local nan = 0/0
+ceil, exp, floor, log = math.ceil, math.exp, math.floor, math.log
+sqrt, max, min, abs, inf = math.sqrt, math.max, math.min, math.abs, 1/0
+nan = 0/0
 
--- Root of all things ------------------------------------------------------
-local def class(super) {       -- k(...) makes an instance, then calls k.init
+-- Root of all things -----------------------------------------------------
+def class(super) {       -- k(...) makes an instance, then calls k.init
   local k = {}
   k.__index = k
   return setmetatable(k, {__index = super, __call = function(_, ...) {
     local i = setmetatable({}, k)
     k.init(i, ...)
-    return i }})
-}
+    return i }}) }
 
-local def isa(x, k) { return type(x) == "table" && getmetatable(x) == k }
+def isa(x, k) { return type(x) == "table" && getmetatable(x) == k }
 
-local def sorted(t, lt) { local u = [x for _, x in ipairs(t)]; table.sort(u, lt); return u }
+def sorted(t, lt) {
+  local u = [x for _, x in ipairs(t)]
+  table.sort(u, lt); return u }
 
-local def say(x) {
+def say(x) {
   if (type(x) == "number" && x != floor(x)) {
     return (("%.2f"):format(x):gsub("0+$", ""):gsub("%.$", "")) }
   if (type(x) != "table") { return tostring(x) }
-  if (#x > 0) { return "[" .. table.concat([say(v) for _, v in ipairs(x)], ", ") .. "]" }
+  if (#x > 0) {
+    return "[" .. table.concat([say(v) for _, v in ipairs(x)], ", ")
+                  .. "]" }
   local keys = sorted([k for k, _ in pairs(x)])
-  return "{" .. table.concat([":" .. k .. " " .. say(x[k]) for _, k in ipairs(keys)], " ") .. "}"
-}
+  return "{" .. table.concat(
+    [":" .. k .. " " .. say(x[k]) for _, k in ipairs(keys)], " ")
+    .. "}" }
 
--- config ------------------------------------------------------------------
-local def thing(s) {
+-- config -----------------------------------------------------------------
+def thing(s) {
   s = s:match"^%s*(.-)%s*$"
   if (s == "True") { return true }
   if (s == "False") { return false }
-  return tonumber(s) or s
-}
+  return tonumber(s) or s }
 
-local the = {}
+the = {}
 for k, v in help:gmatch"([%w_]+)=(%S+)" { the[k] = thing(v) }
 
--- csv ---------------------------------------------------------------------
+-- csv --------------------------------------------------------------------
 -- csv rows. Headers start uppercase for numbers. Suffixes !, +, -, and X
 -- mark the class, goals to maximize or minimize, and columns to skip.
-local def csv(file) {
+def csv(file) {
   local rows = {}
   for line in io.lines(file) {
     local s = line:gsub("\r", ""):match"^%s*(.-)%s*$"
-    if (s != "") { rows[#rows+1] = [thing(v) for v in (s .. ","):gmatch"([^,]*),"] }
-  }
-  return rows
-}
+    if (s != "") {
+      rows[#rows+1] = [thing(v) for v in (s .. ","):gmatch"([^,]*),"] } }
+  return rows }
 
--- Generics ----------------------------------------------------------------
-local def adds(vs, col) {
+-- Generics ---------------------------------------------------------------
+def adds(vs, col) {
   for _, v in ipairs(vs) { col:add(v) }
-  return col
-}
+  return col }
 
-local def yfold(ys, other, inc, u) { return ys:fold(other, inc or 1, u or ys) }
+def yfold(ys, other, inc, u) { return ys:fold(other, inc or 1, u or ys) }
 
-local def tolabel(col, v) { if (v == "?") { return 0 }; return col:label(v) }
+def tolabel(col, v) { if (v == "?") { return 0 }; return col:label(v) }
 
-local def xpect(left, right) {
-  return (left.n * left:div() + right.n * right:div()) / (left.n + right.n + 1e-32)
-}
+def xpect(left, right) {
+  return (left.n * left:div() + right.n * right:div())
+         / (left.n + right.n + 1e-32) }
 
-local def bisect(t, v, le) {   -- how many items of sorted t are < v (or <= v)
+def bisect(t, v, le) {   -- how many items of sorted t are < v (or <= v)
   local lo, hi = 1, #t + 1
   while (lo < hi) {
     local mid = floor((lo + hi) / 2)
-    if (t[mid] < v || (le && t[mid] == v)) { lo = mid + 1 } else { hi = mid }
-  }
-  return lo - 1
-}
+    if (t[mid] < v || (le && t[mid] == v)) { lo = mid + 1 }
+    else { hi = mid } }
+  return lo - 1 }
 
--- Column ------------------------------------------------------------------
+-- Column -----------------------------------------------------------------
 -- column and target summaries.
-local Column = class()
+Column = class()
 def Column.init(i, txt, at) { i.txt, i.at, i.n = txt, at, 0 }
 
 def Column.add(i, v, inc) {
   if (v != "?") {
     i.n += inc or 1
-    i:add_known(v, inc or 1)
-  }
-}
+    i:add_known(v, inc or 1) } }
 
-def Column.cuts(i, rows, targets, mk, leaf, out) {  -- out gets {col,b,score}
+def Column.cuts(i, rows, targets, mk, leaf, out) {  -- out: {col,b,score}
   local bins = [mk() for _ = 1, #i.labels + 1]
   for r, row in ipairs(rows) {
     local b = row.labels[i.at]
-    if (b >= 1) { bins[b]:add(targets[r]) }
-  }
+    if (b >= 1) { bins[b]:add(targets[r]) } }
   local prefix, total, rest = mk(), mk(), mk()
   for _, bin in ipairs(bins) { yfold(total, bin) }
   for b = 1, #bins - 1 {
     local left, right = i:split_bin(bins[b], prefix, total, rest)
-    if (min(left.n, right.n) >= leaf) { out[#out+1] = {i, b, xpect(left, right)} }
-  }
-}
+    if (min(left.n, right.n) >= leaf) {
+      out[#out+1] = {i, b, xpect(left, right)} } } }
 
--- Sym ---------------------------------------------------------------------
-local Sym = class(Column)
+-- Sym --------------------------------------------------------------------
+Sym = class(Column)
 def Sym.init(i, txt, at) { Column.init(i, txt, at); i.has = {} }
 
 def Sym.add_known(i, v, inc) {
   i.has[v] = (i.has[v] or 0) + inc
-  if (i.has[v] <= 0) { i.has[v] = nil }          -- drop emptied keys
-}
+  if (i.has[v] <= 0) { i.has[v] = nil } } -- drop emptied keys
 
 def Sym.div(i) {
   local e = 0
   for _, n in pairs(i.has) { if (n > 0) { e += n / i.n * log(n / i.n) } }
-  return -e / log(2)
-}
+  return -e / log(2) }
 
 def Sym.mid(i) { return nil }
 
@@ -140,35 +140,30 @@ def Sym.labels_for(i, n, rows) {
   local ranked = sorted([v for v, _ in pairs(i.has)], function(a, b) {
     if (i.has[a] != i.has[b]) { return i.has[a] > i.has[b] }
     return txt(a) < txt(b) })
-  return [ranked[j] for j = 1, max(0, min(#ranked, n - 1))]
-}
+  return [ranked[j] for j = 1, max(0, min(#ranked, n - 1))] }
 
 def Sym.label(i, v) {
   for j, x in ipairs(i.labels) { if (x == v) { return j } }
-  return #i.labels + 1                           -- the rare pool
-}
+  return #i.labels + 1 } -- the rare pool
 
 def Sym.class_labels(i) { return i:labels_for(inf) }
 
 def Sym.split_bin(i, bin, prefix, total, rest) {
-  return bin, yfold(total, bin, -1, rest)
-}
+  return bin, yfold(total, bin, -1, rest) }
 
 def Sym.matches(i, label, cut) { return label == cut }
 
--- Num ---------------------------------------------------------------------
-local Num = class(Column)
+-- Num --------------------------------------------------------------------
+Num = class(Column)
 def Num.init(i, txt, at) {
   Column.init(i, txt or "N", at or 1)
-  i.mu, i.m2, i.goal = 0, 0, i.txt:match"%-$" && 0 or 1
-}
+  i.mu, i.m2, i.goal = 0, 0, i.txt:match"%-$" && 0 or 1 }
 
 def Num.add_known(i, v, inc) {
   if (i.n <= 0) { i.n, i.mu, i.m2 = 0, 0, 0; return }  -- removed last row
   local d = v - i.mu
   i.mu += inc * d / i.n
-  i.m2 = max(0, i.m2 + inc * d * (v - i.mu))
-}
+  i.m2 = max(0, i.m2 + inc * d * (v - i.mu)) }
 
 def Num.div(i) { if (i.n < 2) { return 0 }; return sqrt(i.m2 / (i.n - 1)) }
 
@@ -182,70 +177,60 @@ def Num.fold(i, b, inc, u) {
   local between = min(n, i.n) * b.n * gap * gap / max(n, i.n)
   u.m2 = max(0, i.m2 + inc * (b.m2 + between))
   u.mu, u.n = mu, n
-  return u
-}
+  return u }
 
 def Num.norm(i, v) {
   local z = (v - i.mu) / (i:div() + 1e-32)
-  return 1 / (1 + exp(-1.7 * max(-3, min(3, z))))
-}
+  return 1 / (1 + exp(-1.7 * max(-3, min(3, z)))) }
 
 def Num.labels_for(i, n, rows) {
-  local values = sorted([row[i.at] for _, row in ipairs(rows) if row[i.at] != "?"])
+  local values = sorted(
+    [row[i.at] for _, row in ipairs(rows) if row[i.at] != "?"])
   local m, out = #values, {}
   for j = 0, (m > 0 && n or 0) - 1 {
     local v = values[floor(j * m / n) + 1]
-    if (v != out[#out]) { out[#out+1] = v }
-  }
-  return out
-}
+    if (v != out[#out]) { out[#out+1] = v } }
+  return out }
 
 def Num.label(i, v) { return max(1, bisect(i.labels, v, true)) }
 
 def Num.split_bin(i, bin, prefix, total, rest) {
-  return yfold(prefix, bin), yfold(total, bin, -1)
-}
+  return yfold(prefix, bin), yfold(total, bin, -1) }
 
 def Num.matches(i, label, cut) { return label <= cut }
 
--- Targets -----------------------------------------------------------------
-local Ys = class()
+-- Targets ----------------------------------------------------------------
+Ys = class()
 def Ys.init(i, nk) {
   i.nk, i.n, i.has = nk, 0, {}
-  for j = 1, nk { i.has[j] = 0 }   -- hot spot: loop, not comprehension
-}
+  for j = 1, nk { i.has[j] = 0 } } -- hot spot: loop, not comprehension
 
 def Ys.add(i, v) {
   if (v >= 1) {
     i.has[v] += 1
-    i.n += 1
-  }
-}
+    i.n += 1 } }
 
 def Ys.div(i) {
   if (i.n < 2) { return 0 }
   local e = 0
   for _, c in ipairs(i.has) { if (c > 0) { e += -c * log(c) } }
-  return (e / i.n + log(i.n)) / log(2)
-}
+  return (e / i.n + log(i.n)) / log(2) }
 
 def Ys.mid(i) {
   local best
   for j, c in ipairs(i.has) { if (!best || c > i.has[best]) { best = j } }
-  return best
-}
+  return best }
 
 def Ys.fold(i, b, inc, u) {
   local mine, theirs, out = i.has, b.has, u.has
   for j = 1, #theirs { out[j] = mine[j] + inc * theirs[j] }
   u.n = i.n + inc * b.n
-  return u
-}
+  return u }
 
--- Tables ------------------------------------------------------------------
-local def Col(txt, at) { return (txt:match"^[A-Z]" && Num or Sym)(txt, at) }
+-- Tables -----------------------------------------------------------------
+def Col(txt, at) { return (txt:match"^[A-Z]" && Num or Sym)(txt, at) }
 
-local Cols = class()
+Cols = class()
 def Cols.init(i, names) {
   i.names, i.x, i.y, i.klass = names, {}, {}, nil
   i.all = [Col(txt, j) for j, txt in ipairs(names)]
@@ -254,46 +239,39 @@ def Cols.init(i, names) {
     if (suffix != "X") {
       local to = suffix:match"[%+%-!]" && i.y or i.x
       to[#to+1] = col
-      if (suffix == "!") { i.klass = col }
-    }
-  }
-}
+      if (suffix == "!") { i.klass = col } } } }
 
 def Cols.add(i, row) {
   for _, col in ipairs(i.all) { col:add(row[col.at]) }
-  return row
-}
+  return row }
 
-local Tbl = class()
+Tbl = class()
 def Tbl.init(i, rows) {
   i.cols, i._mids = Cols(rows[1]), nil
   i.rows = [i.cols:add(rows[j]) for j = 2, #rows]
-  i:labelall()
-}
+  i:labelall() }
 
 def Tbl.add(i, row, inc) {   -- grow (inc=1) or shrink (inc=-1) by one row
   inc, i._mids = inc or 1, nil
   if (inc > 0) { i.rows[#i.rows+1] = row } else {
-    for j, r in ipairs(i.rows) { if (r == row) { table.remove(i.rows, j); break } }
-  }
+    for j, r in ipairs(i.rows) {
+      if (r == row) { table.remove(i.rows, j); break } } }
   for _, col in ipairs(i.cols.all) { col:add(row[col.at], inc) }
-  return row
-}
+  return row }
 
 def Tbl.labelall(i) {
   local cols, klass = [c for _, c in ipairs(i.cols.x)], i.cols.klass
   i.nk = 0
-  for _, col in ipairs(cols) { col.labels = col:labels_for(the.bins, i.rows) }
+  for _, col in ipairs(cols) {
+    col.labels = col:labels_for(the.bins, i.rows) }
   if (isa(klass, Sym)) {
     klass.labels = klass:class_labels()
     cols[#cols+1] = klass
-    i.nk = #klass.labels
-  }
+    i.nk = #klass.labels }
   for _, row in ipairs(i.rows) {
     row.labels = {}
-    for _, col in ipairs(cols) { row.labels[col.at] = tolabel(col, row[col.at]) }
-  }
-}
+    for _, col in ipairs(cols) {
+      row.labels[col.at] = tolabel(col, row[col.at]) } } }
 
 def Tbl.disty(i, row) {
   local d, n = 0, 0
@@ -301,84 +279,73 @@ def Tbl.disty(i, row) {
     local v = row[col.at]
     if (v != "?") {
       d += (col:norm(v) - col.goal) ^ 2
-      n += 1
-    }
-  }
-  return sqrt(d / max(n, 1))
-}
+      n += 1 } }
+  return sqrt(d / max(n, 1)) }
 
-local def mids(tb) {   -- cached centroid: one mid per column (false if none)
-  tb._mids = tb._mids or [col:mid() or false for _, col in ipairs(tb.cols.all)]
-  return tb._mids
-}
+def mids(tb) {   -- cached centroid: one mid per column (false if none)
+  tb._mids = tb._mids
+             or [col:mid() or false for _, col in ipairs(tb.cols.all)]
+  return tb._mids }
 
-local def gap(col, a, b) {   -- 0..1 distance between two values; ? is far
+def gap(col, a, b) {   -- 0..1 distance between two values; ? is far
   if (a == "?" && b == "?") { return 1 }
   if (isa(col, Sym)) { return a != b && 1 or 0 }
   if (a != "?") { a = col:norm(a) } else { a = col:norm(b) < .5 && 1 or 0 }
   if (b != "?") { b = col:norm(b) } else { b = a < .5 && 1 or 0 }
-  return abs(a - b)
-}
+  return abs(a - b) }
 
-local def distx(tb, row, point) {   -- Minkowski x-distance from row to point
+def distx(tb, row, point) {   -- Minkowski x-distance from row to point
   local d, n = 0, 0
   for _, col in ipairs(tb.cols.x) {
     d += gap(col, row[col.at], point[col.at]) ^ the.p
-    n += 1
-  }
-  return (d / max(n, 1)) ^ (1 / the.p)
-}
+    n += 1 }
+  return (d / max(n, 1)) ^ (1 / the.p) }
 
--- Sampling ----------------------------------------------------------------
-local seed = the.seed
+-- Sampling ---------------------------------------------------------------
+seed = the.seed
 
-local def srand(n) { seed = n }
+def srand(n) { seed = n }
 
-local def rand(n) {
+def rand(n) {
   seed = 16807 * seed % 2147483647
-  return 1 + floor((n or 1) * seed / 2147483647)
-}
+  return 1 + floor((n or 1) * seed / 2147483647) }
 
-local def shuffle(t) {
+def shuffle(t) {
   local u = {t[1]}
   for j = 2, #t {
     local k = rand(j)
     if (k < j) { u[j] = u[k] } else { u[j] = t[j] }
-    u[k] = t[j]
-  }
-  return u
-}
+    u[k] = t[j] }
+  return u }
 
-local def pick(t, n) {
+def pick(t, n) {
   if (!n || n == 0) { n = #t }
   if (n >= #t) { return [x for _, x in ipairs(t)] }
   local u = shuffle(t)
-  return [u[j] for j = 1, ceil(n)]
-}
+  return [u[j] for j = 1, ceil(n)] }
 
-local def capped(rows, y, n, nk) {
+def capped(rows, y, n, nk) {
   local shuffled = shuffle(rows)
-  if (!nk) { return [shuffled[j] for j = 1, min(#shuffled, max(0, floor(n)))] }
+  if (!nk) {
+    return [shuffled[j] for j = 1, min(#shuffled, max(0, floor(n)))] }
   local counts, kept = {}, {}
   for _, row in ipairs(shuffled) {
     local label = y(row)
     counts[label] = (counts[label] or 0) + 1
-    if (counts[label] <= n) { kept[#kept+1] = row }
-  }
-  return kept
-}
+    if (counts[label] <= n) { kept[#kept+1] = row } }
+  return kept }
 
--- Tree --------------------------------------------------------------------
+-- Tree -------------------------------------------------------------------
 -- split search and trees. Numeric cuts use a threshold, symbolic cuts
 -- use equality, and unknowns go left.
-local def best_cut(xcols, rows, targets, mk, m, leaf) {
+def best_cut(xcols, rows, targets, mk, m, leaf) {
   local cuts, best = {}, nil
-  for _, col in ipairs(pick(xcols, m)) { col:cuts(rows, targets, mk, leaf, cuts) }
+  for _, col in ipairs(pick(xcols, m)) {
+    col:cuts(rows, targets, mk, leaf, cuts) }
   for _, c in ipairs(cuts) { if (!best || c[3] < best[3]) { best = c } }
-  return best
-}
+  return best }
 
-local Tree = class()
+Tree = class()
 def Tree.init(i, rows, y, xcols, mk, m, leaf, maxd, lvl) {
   lvl = lvl or 0
   local targets = [y(row) for _, row in ipairs(rows)]
@@ -390,26 +357,20 @@ def Tree.init(i, rows, y, xcols, mk, m, leaf, maxd, lvl) {
       local yes, no = {}, {}
       for _, row in ipairs(rows) {
         local to = i:goes_left(row) && yes or no
-        to[#to+1] = row
-      }
+        to[#to+1] = row }
       i.yes = Tree(yes, y, xcols, mk, m, leaf, maxd, lvl + 1)
-      i.no  = Tree(no,  y, xcols, mk, m, leaf, maxd, lvl + 1)
-    }
-  }
-}
+      i.no  = Tree(no,  y, xcols, mk, m, leaf, maxd, lvl + 1) } } }
 
 def Tree.goes_left(i, row) {
   local label = row.labels[i.col.at]
-  return label < 1 || i.col:matches(label, i.v)
-}
+  return label < 1 || i.col:matches(label, i.v) }
 
 def Tree.leaf_of(i, row) {
   while (i.yes) { i = i:goes_left(row) && i.yes or i.no }
-  return i
-}
+  return i }
 
--- Forests -----------------------------------------------------------------
-local Forest = class()
+-- Forests ----------------------------------------------------------------
+Forest = class()
 def Forest.init(i, tb, rows, y, mk) {
   mk = mk or function() { return Ys(tb.nk) }
   local nk, xcols, m = mk().nk, tb.cols.x, nil
@@ -418,54 +379,44 @@ def Forest.init(i, tb, rows, y, mk) {
   if (cap && cap != 0) { rows = capped(rows, y, cap, nk) }
   for _ = 1, the.trees {
     local sample = the.trees == 1 && rows or pick(rows, floor(#rows / 2))
-    i[#i+1] = Tree(sample, y, xcols, mk, m, the.leaf, the.maxd)
-  }
-}
+    i[#i+1] = Tree(sample, y, xcols, mk, m, the.leaf, the.maxd) } }
 
 def Forest.vote(i, row) {
   local nk, w = i[1].ys.nk, #i
   local h = [0 for _ = 1, nk]
   for _, node in ipairs(i) {
     local ys = node:leaf_of(row).ys
-    for j, c in ipairs(ys.has) { h[j] += ys.n > 0 && c / ys.n / w or nan }
-  }
-  return h
-}
+    for j, c in ipairs(ys.has) {
+      h[j] += ys.n > 0 && c / ys.n / w or nan } }
+  return h }
 
-def Forest.votes(i, rows, y) { return [{y(row), i:vote(row)} for _, row in ipairs(rows)] }
+def Forest.votes(i, rows, y) {
+  return [{y(row), i:vote(row)} for _, row in ipairs(rows)] }
 
 def Forest.predict(i, row) {
   if (#i == 0) { return nan }
   local s = 0
   for _, node in ipairs(i) { s += node:leaf_of(row).ys:mid() }
-  return s / #i
-}
+  return s / #i }
 
--- Scoring -----------------------------------------------------------------
-local def auc(pos, neg) {
+-- Scoring ----------------------------------------------------------------
+def auc(pos, neg) {
   if (#pos == 0 || #neg == 0) { return nil }
   table.sort(neg)
   local s = 0
-  for _, p in ipairs(pos) { s += (bisect(neg, p) + bisect(neg, p, true)) / 2 }
-  return s / (#pos * #neg)
-}
+  for _, p in ipairs(pos) {
+    s += (bisect(neg, p) + bisect(neg, p, true)) / 2 }
+  return s / (#pos * #neg) }
 
-local def aucs(wps) {
+def aucs(wps) {
   local n, weighted = 0, 0
   for j = 1, #wps[1][2] {
     local pos, neg = {}, {}
     for _, wp in ipairs(wps) {
       local to = wp[1] == j && pos or neg
-      to[#to+1] = wp[2][j]
-    }
+      to[#to+1] = wp[2][j] }
     local a = auc(pos, neg)
-    if (a) { n, weighted = n + #pos, weighted + #pos * a }
-  }
-  return 100 * weighted / max(n, 1)
-}
+    if (a) { n, weighted = n + #pos, weighted + #pos * a } }
+  return 100 * weighted / max(n, 1) }
 
-return {the=the, help=help, say=say, thing=thing, csv=csv, adds=adds,
-        Col=Col, Sym=Sym, Num=Num, Ys=Ys, Cols=Cols, Tbl=Tbl, mids=mids,
-        gap=gap, distx=distx, srand=srand, rand=rand, shuffle=shuffle,
-        pick=pick, capped=capped, Tree=Tree, Forest=Forest, auc=auc,
-        aucs=aucs, bisect=bisect, isa=isa, class=class}
+return M            -- everything above, in one table
