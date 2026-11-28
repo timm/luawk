@@ -90,7 +90,16 @@ $(Tmp)/nvim/ftplugin/luawk.vim: Makefile | $(Tmp)/nvim/ftplugin
 #   type -t $t >/dev/null 2>&1 || alias $t="make -C {Here} $t"
 # done
 # alias vi='$EDITOR'           # last word: vi is the editor, not /usr/bin/vi
-# PS1="\033[36mluawk \W>\033[0m "
+# # prompt: parent/dir (branch*) -- star = dirty working tree
+# _p() {
+#   local b=$(git branch --show-current 2>/dev/null) s=
+#   if [ -n "$b" ]; then
+#     [ -n "$(git status --porcelain 2>/dev/null)" ] && s="*"
+#     b=" \033[33m($b$s)"
+#   fi
+#   PS1="\033[36m$(basename "${PWD%/*}")/\W$b\033[0m> "
+# }
+# PROMPT_COMMAND=_p
 
 # ──────────────────────────────────────────────────────────────
 
