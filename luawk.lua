@@ -5,6 +5,7 @@
 --   require"luawk"                  then require"x" also finds x.lwk
 -- One rule: after if/while/for/function/def/else/repeat/do, the first `{`
 -- at the same paren depth opens a block. Every other `{` is a table.
+-- Also: `for x of t {` is `for _, x in ipairs(t) do`.
 local OPS = {["!="]="~=", ["&&"]=" and ", ["||"]=" or ", ["!"]=" not "}
 local KW = {["if"]={" then"," end"}, ["elseif"]={" then"," end"},
   ["while"]={" do"," end"}, ["for"]={" do"," end"}, ["function"]={""," end"},
@@ -13,7 +14,8 @@ local LONG = {["..."]=1,["..="]=1,["=="]=1,["~="]=1,["!="]=1,["<="]=1,
   [">="]=1,[".."]=1,["&&"]=1,["||"]=1,["+="]=1,["-="]=1,["*="]=1,["/="]=1,
   ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1}
 local VALUE = {["]"]=1, [")"]=1, ["}"]=1}   -- a `[` after these is an index
-local WORD  = {["return"]=1, ["and"]=1, ["or"]=1, ["not"]=1, ["in"]=1}
+local WORD  = {["return"]=1, ["and"]=1, ["or"]=1, ["not"]=1, ["in"]=1,
+  ["of"]=1}
 
 local function long(s, i)            -- end of [[..]] or [=[..]=] at i, or nil
   local eq = s:match("^%[(=*)%[", i)
@@ -64,7 +66,8 @@ local function comp(t, i)            -- [e for h if c], [k = v for h if c]
 end
 
 function conv(t, a, b)               -- tokens a..b -> Lua text
-  local o, blocks, kws, pd, ss, close, i = {}, {}, {}, 0, 1, nil, a
+  local o, blocks, kws, pd, ss, close, i, ofs, forpos =
+      {}, {}, {}, 0, 1, nil, a, 0, nil
   local function E(s) o[#o+1] = s end
   local function flush() if close == pd then E")"; close = nil end end
   while i <= b do
@@ -79,6 +82,10 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       E(x); kws[#kws+1] = {x, pd}
       if x == "for" and n == "(" then                 -- for (..) { : no parens
         i = nxt(t, i, 1); E" "; pd = pd+1; kws[#kws][3] = pd end
+      if x == "for" then forpos = #o end               -- for x of t { ...
+    elseif x == "of" then                            -- ..is ipairs. The
+      table.insert(o, (forpos or 0)+1, " _,")        -- vars are already
+      E" in ipairs("; pd = pd+1; ofs = ofs+1         -- out: slip in "_,"
     elseif x == "(" then pd = pd+1; E(x)
     elseif x == ")" then
       local k = kws[#kws]
@@ -86,6 +93,9 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       pd = pd-1
     elseif x == "{" then
       local k = kws[#kws]
+      if ofs > 0 and k and pd == k[2]+1 and p ~= "of" then
+        E")"; pd = pd-1; ofs = ofs-1 end             -- close the ipairs(
+      k = kws[#kws]
       if k and k[2] == pd and not k[3] then
         kws[#kws] = nil; blocks[#blocks+1] = KW[k[1]][2]
         E(KW[k[1]][1]); ss = #o+1
@@ -104,7 +114,9 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
     else E(OPS[x] or x) end
     i = i+1
   end
-  flush(); return table.concat(o)
+  flush()
+  while ofs > 0 do E")"; ofs = ofs-1 end  -- [x for x of t]
+  return table.concat(o)
 end
 
 local function luawk(s)

@@ -40,7 +40,7 @@ def class(super) {       -- k(...) makes an instance, then calls k.init
 def isa(x, k) { return type(x) == "table" && getmetatable(x) == k }
 
 def sorted(t, lt) {
-  local u = [x for _, x in ipairs(t)]
+  local u = [x for x of t]
   table.sort(u, lt); return u }
 
 def say(x) {
@@ -48,11 +48,11 @@ def say(x) {
     return (("%.2f"):format(x):gsub("0+$", ""):gsub("%.$", "")) }
   if (type(x) != "table") { return tostring(x) }
   if (#x > 0) {
-    return "[" .. table.concat([say(v) for _, v in ipairs(x)], ", ")
+    return "[" .. table.concat([say(v) for v of x], ", ")
                   .. "]" }
   local keys = sorted([k for k, _ in pairs(x)])
   return "{" .. table.concat(
-    [":" .. k .. " " .. say(x[k]) for _, k in ipairs(keys)], " ")
+    [":" .. k .. " " .. say(x[k]) for k of keys], " ")
     .. "}" }
 
 -- config -----------------------------------------------------------------
@@ -62,8 +62,7 @@ def thing(s) {
   if (s == "False") { return false }
   return tonumber(s) or s }
 
-the = {}
-for k, v in help:gmatch"([%w_]+)=(%S+)" { the[k] = thing(v) }
+the = [k = thing(v) for k, v in help:gmatch"([%w_]+)=(%S+)"]
 
 -- csv --------------------------------------------------------------------
 -- csv rows. Headers start uppercase for numbers. Suffixes !, +, -, and X
@@ -78,7 +77,7 @@ def csv(file) {
 
 -- Generics ---------------------------------------------------------------
 def adds(vs, col) {
-  for _, v in ipairs(vs) { col:add(v) }
+  for v of vs { col:add(v) }
   return col }
 
 def yfold(ys, other, inc, u) { return ys:fold(other, inc or 1, u or ys) }
@@ -90,9 +89,9 @@ def xpect(left, right) {
          / (left.n + right.n + 1e-32) }
 
 def bisect(t, v, le) {   -- how many items of sorted t are < v (or <= v)
-  local lo, hi = 1, #t + 1
+  local lo, mid, hi = 1, nil, #t + 1
   while (lo < hi) {
-    local mid = floor((lo + hi) / 2)
+    mid = floor((lo + hi) / 2)
     if (t[mid] < v || (le && t[mid] == v)) { lo = mid + 1 }
     else { hi = mid } }
   return lo - 1 }
@@ -114,7 +113,7 @@ def Column.cuts(i, rows, targets, mk, leaf, out) {  -- out: {col,b,score}
     local b = row.labels[i.at]
     if (b >= 1) { bins[b]:add(targets[r]) } }
   prefix, total, rest = mk(), mk(), mk()
-  for _, bin in ipairs(bins) { yfold(total, bin) }
+  for bin of bins { yfold(total, bin) }
   for b = 1, #bins - 1 {
     local left, right = i:split_bin(bins[b], prefix, total, rest)
     if (min(left.n, right.n) >= leaf) {
@@ -189,7 +188,7 @@ def Num.norm(i, v) {
 def Num.labels_for(i, n, rows) {
   local values, m, out
   values = sorted(
-    [row[i.at] for _, row in ipairs(rows) if row[i.at] != "?"])
+    [row[i.at] for row of rows if row[i.at] != "?"])
   m, out = #values, {}
   for j = 0, (m > 0 && n or 0) - 1 {
     local v = values[floor(j * m / n) + 1]
@@ -217,7 +216,7 @@ def Ys.add(i, v) {
 def Ys.div(i) {
   if (i.n < 2) { return 0 }
   local e = 0
-  for _, c in ipairs(i.has) { if (c > 0) { e += -c * log(c) } }
+  for c of i.has { if (c > 0) { e += -c * log(c) } }
   return (e / i.n + log(i.n)) / log(2) }
 
 def Ys.mid(i) {
@@ -238,7 +237,7 @@ Cols = class()
 def Cols.init(i, names) {
   i.names, i.x, i.y, i.klass = names, {}, {}, nil
   i.all = [Col(txt, j) for j, txt in ipairs(names)]
-  for _, col in ipairs(i.all) {
+  for col of i.all {
     local suffix = col.txt:sub(-1)
     if (suffix != "X") {
       local to = suffix:match"[%+%-!]" && i.y or i.x
@@ -246,7 +245,7 @@ def Cols.init(i, names) {
       if (suffix == "!") { i.klass = col } } } }
 
 def Cols.add(i, row) {
-  for _, col in ipairs(i.all) { col:add(row[col.at]) }
+  for col of i.all { col:add(row[col.at]) }
   return row }
 
 Tbl = class()
@@ -260,26 +259,26 @@ def Tbl.add(i, row, inc) {   -- grow (inc=1) or shrink (inc=-1) by one row
   if (inc > 0) { i.rows[#i.rows+1] = row } else {
     for j, r in ipairs(i.rows) {
       if (r == row) { table.remove(i.rows, j); break } } }
-  for _, col in ipairs(i.cols.all) { col:add(row[col.at], inc) }
+  for col of i.cols.all { col:add(row[col.at], inc) }
   return row }
 
 def Tbl.labelall(i) {
-  local cols, klass = [c for _, c in ipairs(i.cols.x)], i.cols.klass
+  local cols, klass = [c for c of i.cols.x], i.cols.klass
   i.nk = 0
-  for _, col in ipairs(cols) {
+  for col of cols {
     col.labels = col:labels_for(the.bins, i.rows) }
   if (isa(klass, Sym)) {
     klass.labels = klass:class_labels()
     cols[#cols+1] = klass
     i.nk = #klass.labels }
-  for _, row in ipairs(i.rows) {
+  for row of i.rows {
     row.labels = {}
-    for _, col in ipairs(cols) {
+    for col of cols {
       row.labels[col.at] = tolabel(col, row[col.at]) } } }
 
 def Tbl.disty(i, row) {
   local d, n = 0, 0
-  for _, col in ipairs(i.cols.y) {
+  for col of i.cols.y {
     local v = row[col.at]
     if (v != "?") {
       d += (col:norm(v) - col.goal) ^ 2
@@ -288,7 +287,7 @@ def Tbl.disty(i, row) {
 
 def mids(tb) {   -- cached centroid: one mid per column (false if none)
   tb._mids = tb._mids
-             or [col:mid() or false for _, col in ipairs(tb.cols.all)]
+             or [col:mid() or false for col of tb.cols.all]
   return tb._mids }
 
 def gap(col, a, b) {   -- 0..1 distance between two values; ? is far
@@ -300,7 +299,7 @@ def gap(col, a, b) {   -- 0..1 distance between two values; ? is far
 
 def distx(tb, row, point) {   -- Minkowski x-distance from row to point
   local d, n = 0, 0
-  for _, col in ipairs(tb.cols.x) {
+  for col of tb.cols.x {
     d += gap(col, row[col.at], point[col.at]) ^ the.p
     n += 1 }
   return (d / max(n, 1)) ^ (1 / the.p) }
@@ -324,7 +323,7 @@ def shuffle(t) {
 
 def pick(t, n) {
   if (!n || n == 0) { n = #t }
-  if (n >= #t) { return [x for _, x in ipairs(t)] }
+  if (n >= #t) { return [x for x of t] }
   local u = shuffle(t)
   return [u[j] for j = 1, ceil(n)] }
 
@@ -334,7 +333,7 @@ def capped(rows, y, n, nk) {
   if (!nk) {
     return [shuffled[j] for j = 1, min(#shuffled, max(0, floor(n)))] }
   counts, kept = {}, {}
-  for _, row in ipairs(shuffled) {
+  for row of shuffled {
     local label = y(row)
     counts[label] = (counts[label] or 0) + 1
     if (counts[label] <= n) { kept[#kept+1] = row } }
@@ -345,22 +344,22 @@ def capped(rows, y, n, nk) {
 -- use equality, and unknowns go left.
 def best_cut(xcols, rows, targets, mk, m, leaf) {
   local cuts, best = {}, nil
-  for _, col in ipairs(pick(xcols, m)) {
+  for col of pick(xcols, m) {
     col:cuts(rows, targets, mk, leaf, cuts) }
-  for _, c in ipairs(cuts) { if (!best || c[3] < best[3]) { best = c } }
+  for c of cuts { if (!best || c[3] < best[3]) { best = c } }
   return best }
 
 Tree = class()
 def Tree.init(i, rows, y, xcols, mk, m, leaf, maxd, lvl) {
   lvl = lvl or 0
-  local targets = [y(row) for _, row in ipairs(rows)]
+  local targets = [y(row) for row of rows]
   i.ys, i.n, i.yes = adds(targets, mk()), #rows, nil
   if (lvl < maxd) {
     local cut = best_cut(xcols, rows, targets, mk, m, leaf)
     if (cut) {
       i.col, i.v = cut[1], cut[2]
       local yes, no = {}, {}
-      for _, row in ipairs(rows) {
+      for row of rows {
         local to = i:goes_left(row) && yes or no
         to[#to+1] = row }
       i.yes = Tree(yes, y, xcols, mk, m, leaf, maxd, lvl + 1)
@@ -391,19 +390,19 @@ def Forest.vote(i, row) {
   local nk, w, h
   nk, w = i[1].ys.nk, #i
   h = [0 for _ = 1, nk]
-  for _, node in ipairs(i) {
+  for node of i {
     local ys = node:leaf_of(row).ys
     for j, c in ipairs(ys.has) {
       h[j] += ys.n > 0 && c / ys.n / w or nan } }
   return h }
 
 def Forest.votes(i, rows, y) {
-  return [{y(row), i:vote(row)} for _, row in ipairs(rows)] }
+  return [{y(row), i:vote(row)} for row of rows] }
 
 def Forest.predict(i, row) {
   if (#i == 0) { return nan }
   local s = 0
-  for _, node in ipairs(i) { s += node:leaf_of(row).ys:mid() }
+  for node of i { s += node:leaf_of(row).ys:mid() }
   return s / #i }
 
 -- Scoring ----------------------------------------------------------------
@@ -411,7 +410,7 @@ def auc(pos, neg) {
   if (#pos == 0 || #neg == 0) { return nil }
   table.sort(neg)
   local s = 0
-  for _, p in ipairs(pos) {
+  for p of pos {
     s += (bisect(neg, p) + bisect(neg, p, true)) / 2 }
   return s / (#pos * #neg) }
 
@@ -419,7 +418,7 @@ def aucs(wps) {
   local n, weighted = 0, 0
   for j = 1, #wps[1][2] {
     local pos, neg = {}, {}
-    for _, wp in ipairs(wps) {
+    for wp of wps {
       local to = wp[1] == j && pos or neg
       to[#to+1] = wp[2][j] }
     local a = auc(pos, neg)

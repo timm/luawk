@@ -45,6 +45,19 @@ ok("dict", run"return [k = #k for _, k in ipairs{'a', 'bbb'}]".bbb == 3)
 ok("nested", run"return [ [y * 2 for _, y in ipairs(x)] for _, x in ipairs{{1}, {2, 3}}]"[2][2] == 6)
 ok("index is not a comprehension", run"local t = {{5}}; return t[1][1] + ({7})[1]" == 12)
 
+-- for x of t  is  for _, x in ipairs(t)
+ok("of", run"local s = 0; for x of {2, 3, 4} { s += x } return s" == 9)
+ok("of, one item", run"for x of {7} { return x }" == 7)
+ok("of in a comprehension",
+   table.concat(run"return [x * 2 for x of {1, 2, 3}]", ",") == "2,4,6")
+ok("of, nested", run"local s = 0\nfor r of {1,2} { for c of {10,20} { s += r*c } }\nreturn s" == 90)
+ok("of leaves iterators alone",
+   run[[local n = 0; for w in ("a,b,"):gmatch"([^,]*)," { n += 1 } return n]] == 2)
+ok("of leaves numeric for alone",
+   run"local s = 0; for j = 1, 4 { s += j } return s" == 10)
+ok("of leaves pairs alone",
+   run"local s = 0; for k, v in pairs({a = 5}) { s += v } return s" == 5)
+
 -- strings and comments are left alone
 ok("strings", run[[return "{ && != [x for]" .. '}']] == "{ && != [x for]}")
 ok("long strings", run"return [==[ a != b { ]==]" == " a != b { ")

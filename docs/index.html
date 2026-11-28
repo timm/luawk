@@ -10,7 +10,7 @@ table { border-collapse: collapse; }
 blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; }
 </style></head><body>
 <h1>luawk</h1>
-<p>Lua with braces, comprehensions, and <code>+=</code>. No <code>then</code>, no <code>do</code>, no <code>end</code>.</p>
+<p>Lua with braces, comprehensions, <code>for x of t</code>, and <code>+=</code>. No <code>then</code>, no <code>do</code>, no <code>end</code>.</p>
 <p>luawk is one file, <code>luawk.lua</code> (about 120 lines of code). It rewrites a <code>.lwk</code> file into plain Lua, token by token, and runs it. Everything else is Lua: the same tables, the same libraries, the same speed.</p>
 <pre><code>def person(name, age) {
   return {name=name, age=age, address={}}       -- tables are still { }
@@ -48,6 +48,7 @@ make test                         # run the tests in eg/</code></pre>
 <tr><td><code>while (c) { ... }</code></td><td><code>while (c) do ... end</code></td></tr>
 <tr><td><code>for i = 1, n { ... }</code></td><td><code>for i = 1, n do ... end</code></td></tr>
 <tr><td><code>for (k, v in pairs(t)) { ... }</code></td><td><code>for k, v in pairs(t) do ... end</code></td></tr>
+<tr><td><code>for x of t { ... }</code></td><td><code>for _, x in ipairs(t) do ... end</code></td></tr>
 <tr><td><code>repeat { ... } until c</code></td><td><code>repeat ... until c</code></td></tr>
 <tr><td><code>do { ... }</code></td><td><code>do ... end</code></td></tr>
 <tr><td><code>a != b</code></td><td><code>a ~= b</code></td></tr>
