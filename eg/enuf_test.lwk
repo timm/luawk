@@ -1,0 +1,34 @@
+-- smoke test for enuf.lwk. Run: lua luawk.lua eg/enuf_test.lwk
+-- (exit 1 on any FAIL). Expected numbers come from python3 enuf.py.
+local b = require "enuf"
+local bad = 0
+
+local def auc(file) {
+  b.srand(b.the.seed)               -- rewind: one rng stream per process
+  local tb = b.Tbl(b.csv(file))
+  local at = tb.cols.klass.at
+  local y  = function(row) { return row.labels[at] }
+  return b.aucs(b.Forest(tb, tb.rows, y):votes(tb.rows, y))
+}
+
+local def ok(msg, cond) {
+  print((cond && "PASS  " or "FAIL  ") .. msg)
+  if (!cond) { bad += 1 }
+}
+
+local a1, a2 = auc("data/diabetes.csv"), auc("data/diabetes.csv")
+ok("enuf loads and scores",   a1 > 50)
+ok("one seed, one model",     a1 == a2)
+ok("auc 93.49 on diabetes",   math.abs(a1 - 93.49) < 0.01)
+ok("same bits as enuf.py",    a1 == 93.48913634950249)
+ok("the 14-row set works too", auc("data/weather.csv") == 95.55555555555554)
+
+-- regression: predict column 2 (PLAS) from the rest
+b.srand(b.the.seed)
+local tb = b.Tbl(b.csv("data/diabetes.csv"))
+local f  = b.Forest(tb, tb.rows, function(row) { return row[2] }, b.Num)
+local s  = 0
+for j = 1, 50 { s += f:predict(tb.rows[j]) }
+ok("regression matches enuf.py", math.abs(s - 6356.4944444444445) < 1e-9)
+ok("say", b.say({1.5, "a", 2}) == "[1.5, a, 2]")
+os.exit(bad > 0 && 1 or 0)

@@ -1,0 +1,99 @@
+-- md.lwk: a small markdown-to-html converter, written in luawk.
+--   lua luawk.lua md.lwk README.md > docs/index.html
+-- Knows: # headings, paragraphs, ``` fences, - and 1. lists, > quotes,
+-- | tables |, --- rules, and inline `code`, **bold**, *italic*,
+-- [links](url), ![images](url).
+local def esc(s) {
+  return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) }
+
+local def inline(s) {
+  local codes = {}                 -- hide code spans from the other rules
+  s = esc(s):gsub("`([^`]+)`", function(c) {
+    codes[#codes+1] = c
+    return "\1" .. #codes .. "\1" })
+  s = s:gsub("!%[([^%]]*)%]%(([^%)]+)%)", '<img alt="%1" src="%2">')
+  s = s:gsub("%[([^%]]+)%]%(([^%)]+)%)", '<a href="%2">%1</a>')
+  s = s:gsub("%*%*(.-)%*%*", "<b>%1</b>"):gsub("%*(.-)%*", "<i>%1</i>")
+  return (s:gsub("\1(%d+)\1", function(n) {
+    return "<code>" .. codes[tonumber(n)] .. "</code>" }))
+}
+
+local def cells(s, tag) {          -- "a | b" -> "<tr><td>a</td>..</tr>"; \| is |
+  local tds = ["<" .. tag .. ">" .. inline(c:match"^%s*(.-)%s*$":gsub("\2", "|")) .. "</" .. tag .. ">"
+               for c in s:gsub("\\|", "\2"):gmatch"[^|]+"]
+  return "<tr>" .. table.concat(tds) .. "</tr>" }
+
+local def md(lines) {              -- list of lines -> html string
+  local out, para, i = {}, {}, 1
+  local def emit(s) { out[#out+1] = s }
+  local def flush() {              -- close the open paragraph, if any
+    if (#para > 0) { emit("<p>" .. inline(table.concat(para, " ")) .. "</p>") }
+    para = {} }
+  local def take(pat) {            -- eat the run of lines that match pat
+    local got = {}
+    flush()
+    while (i <= #lines && lines[i]:match(pat)) {
+      got[#got+1] = lines[i]:match(pat)
+      i += 1 }
+    i -= 1
+    return got }
+  local def list(pat, tag) {
+    local lis = ["<li>" .. inline(x) .. "</li>" for _, x in ipairs(take(pat))]
+    emit("<" .. tag .. ">\n" .. table.concat(lis, "\n") .. "\n</" .. tag .. ">") }
+  while (i <= #lines) {
+    local s = lines[i]
+    local h, txt = s:match"^(#+)%s+(.-)%s*$"
+    if (s:match"^```") {
+      local code = {}
+      flush()
+      i += 1
+      while (i <= #lines && !lines[i]:match"^```") {
+        code[#code+1] = esc(lines[i])
+        i += 1 }
+      emit("<pre><code>" .. table.concat(code, "\n") .. "</code></pre>")
+    } else if (h && #h <= 6) {
+      flush()
+      emit(("<h%d>%s</h%d>"):format(#h, inline(txt), #h))
+    } else if (s:match"^%s*$") { flush()
+    } else if (s:match"^%-%-%-+%s*$") { flush(); emit"<hr>"
+    } else if (s:match"^%s*[%-%*]%s+") { list("^%s*[%-%*]%s+(.*)", "ul")
+    } else if (s:match"^%s*%d+%.%s+") { list("^%s*%d+%.%s+(.*)", "ol")
+    } else if (s:match"^>") {
+      emit("<blockquote>" .. inline(table.concat(take"^>%s?(.*)", " ")) .. "</blockquote>")
+    } else if (s:match"^%s*|.*|%s*$") {
+      local rows = take"^%s*|(.*)|%s*$"
+      local head = rows[2] && rows[2]:match"^[%s|:%-]+$"
+      local trs = [cells(r, head && j == 1 && "th" or "td")
+                   for j, r in ipairs(rows) if !(head && j == 2)]
+      emit("<table>\n" .. table.concat(trs, "\n") .. "\n</table>")
+    } else { para[#para+1] = s }
+    i += 1
+  }
+  flush()
+  return table.concat(out, "\n")
+}
+
+local css = [[
+body { max-width: 46em; margin: 2em auto; padding: 0 1em; line-height: 1.5;
+       font-family: system-ui, sans-serif; color: #222; }
+pre  { background: #f4f4f4; padding: .8em; overflow-x: auto; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: 90%; }
+td, th { border: 1px solid #ccc; padding: .3em .6em; text-align: left; }
+table { border-collapse: collapse; }
+blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; }
+]]
+
+local def page(lines) {            -- full html page; title = first heading
+  local title = "untitled"
+  for _, s in ipairs(lines) {
+    if (s:match"^#+%s") { title = esc(s:match"^#+%s+(.-)%s*$"); break } }
+  return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>" .. title ..
+         "</title>\n<style>" .. css .. "</style></head><body>\n" .. md(lines) ..
+         "\n</body></html>\n"
+}
+
+if (arg && arg[0] && arg[0]:match"md%.lwk$") {
+  local lines = [s for s in (arg[1] && io.lines(arg[1]) or io.lines())]
+  io.write(page(lines))
+}
+return {md=md, page=page, inline=inline, esc=esc}

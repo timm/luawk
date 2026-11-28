@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<title>luawk</title>
+<style>body { max-width: 46em; margin: 2em auto; padding: 0 1em; line-height: 1.5;
+       font-family: system-ui, sans-serif; color: #222; }
+pre  { background: #f4f4f4; padding: .8em; overflow-x: auto; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: 90%; }
+td, th { border: 1px solid #ccc; padding: .3em .6em; text-align: left; }
+table { border-collapse: collapse; }
+blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; }
+</style></head><body>
+<h1>luawk</h1>
+<p>Lua with braces, comprehensions, and <code>+=</code>. No <code>then</code>, no <code>do</code>, no <code>end</code>.</p>
+<p>luawk is one file, <code>luawk.lua</code> (about 120 lines of code). It rewrites a <code>.lwk</code> file into plain Lua, token by token, and runs it. Everything else is Lua: the same tables, the same libraries, the same speed.</p>
+<pre><code>def person(name, age) {
+  return {name=name, age=age, address={}}       -- tables are still { }
+}
+
+who = person("tim", 60)
+who.address.street = "Main"                     -- dots, all the way down
+who.age += 1
+
+olds = [p.name for _, p in ipairs({who}) if p.age &gt; 40]
+
+for i, name in ipairs(olds) {
+  if (i == 1 &amp;&amp; name != "") { print("first", name) }
+  else { print(i, name) }
+}</code></pre>
+<p>Why: awk has the right look (<code>function f(x) { ... }</code>) but the wrong data. You cannot return an array, cannot write <code>who.address.street</code>, and nested arrays need tricks. Lua has the right data but a wordy look. luawk is the awk look on Lua data.</p>
+<h2>Install and run</h2>
+<p>Copy <code>luawk.lua</code> somewhere. It needs Lua 5.1 or later (5.4, 5.5 and LuaJIT are tested) and nothing else.</p>
+<pre><code>lua luawk.lua file.lwk [args]     # run file.lwk
+lua luawk.lua -c file.lwk         # print the generated Lua, do not run it
+make test                         # run the tests in eg/</code></pre>
+<h2>The one rule</h2>
+<p>Lua already uses <code>{ }</code> for tables. luawk also uses them for blocks. One rule tells them apart:</p>
+<blockquote>After <code>if</code>, <code>else</code>, <code>while</code>, <code>for</code>, <code>function</code>, <code>def</code>, <code>repeat</code> or <code>do</code>, the first <code>{</code> at the same paren depth opens a block. Every other <code>{</code> is a table.</blockquote>
+<p>So in <code>if (x) { y = {1, 2} }</code> the first brace is a block and the second is a table. In <code>f(function(a) { return {a} })</code> the same thing holds, inside the call.</p>
+<h2>What luawk adds to Lua</h2>
+<table>
+<tr><th>You write</th><th>Lua gets</th></tr>
+<tr><td><code>def f(a, b) { ... }</code></td><td><code>function f(a, b) ... end</code></td></tr>
+<tr><td><code>local def f(a) { ... }</code></td><td><code>local function f(a) ... end</code></td></tr>
+<tr><td><code>function(a) { ... }</code></td><td><code>function(a) ... end</code></td></tr>
+<tr><td><code>if (c) { ... }</code></td><td><code>if (c) then ... end</code></td></tr>
+<tr><td><code>} else if (c) { ... }</code></td><td><code>elseif (c) then ...</code></td></tr>
+<tr><td><code>} else { ... }</code></td><td><code>else ... end</code></td></tr>
+<tr><td><code>while (c) { ... }</code></td><td><code>while (c) do ... end</code></td></tr>
+<tr><td><code>for i = 1, n { ... }</code></td><td><code>for i = 1, n do ... end</code></td></tr>
+<tr><td><code>for (k, v in pairs(t)) { ... }</code></td><td><code>for k, v in pairs(t) do ... end</code></td></tr>
+<tr><td><code>repeat { ... } until c</code></td><td><code>repeat ... until c</code></td></tr>
+<tr><td><code>do { ... }</code></td><td><code>do ... end</code></td></tr>
+<tr><td><code>a != b</code></td><td><code>a ~= b</code></td></tr>
+<tr><td><code>a &amp;&amp; b</code>, <code>a || b</code>, <code>!a</code></td><td><code>a and b</code>, <code>a or b</code>, <code>not a</code></td></tr>
+<tr><td><code>x += e</code> (also <code>-=</code> <code>*=</code> <code>/=</code> <code>..=</code>)</td><td><code>x = x + (e)</code></td></tr>
+<tr><td><code>[e for h]</code></td><td>a new list of <code>e</code>, one per turn of <code>for h</code></td></tr>
+<tr><td><code>[e for h if c]</code></td><td>the same, keeping only turns where <code>c</code> holds</td></tr>
+<tr><td><code>[k = v for h]</code></td><td>a new table with <code>t[k] = v</code> per turn</td></tr>
+</table>
+<p>Parens around conditions are optional: <code>if x &gt; 1 { ... }</code> also works.</p>
+<h3>Functions</h3>
+<p><code>def</code> is short for <code>function</code>. As in Lua, <code>def f()</code> makes a global and <code>local def f()</code> makes a local. Methods are plain Lua:</p>
+<pre><code>local Num = {}
+def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pre>
+<p>The awk habit of declaring locals as extra parameters works unchanged, because Lua parameters are locals:</p>
+<pre><code>def mean(t,    n, sum) {
+  n, sum = 0, 0
+  for _, x in ipairs(t) { n += 1; sum += x }
+  return sum / n
+}</code></pre>
+<p>Functions return tables, because Lua functions return anything.</p>
+<h3>Comprehensions</h3>
+<p>The header after <code>for</code> is any Lua <code>for</code> header.</p>
+<pre><code>squares = [x * x for x = 1, 10]
+evens   = [x for _, x in ipairs(t) if x % 2 == 0]
+lens    = [w = #w for _, w in ipairs(words)]    -- a dictionary
+lines   = [s for s in io.lines(file)]</code></pre>
+<p>A comprehension becomes a small function that builds and returns a table. That costs one closure per use. Inside a hot loop, write the loop by hand.</p>
+<h2>Line numbers are kept</h2>
+<p>A <code>.lwk</code> file and its Lua have the same number of lines, and each statement stays on its own line. An error on line 27 of the Lua is an error on line 27 of your file. Error messages name the <code>.lwk</code> file:</p>
+<pre><code>lua: demo.lwk:27: attempt to index a nil value (field 'address')</code></pre>
+<p>One soft spot: inside a comprehension that spans several lines, the reported line can be off by a line or two. Lines after it are exact. <code>eg/test.lwk</code> checks the line counts of every <code>.lwk</code> file in this repo.</p>
+<h2>Modules</h2>
+<p>A <code>.lwk</code> file ends with <code>return {...}</code>, like a Lua module. When a program is started with <code>lua luawk.lua main.lwk</code>, <code>require "x"</code> also finds <code>x.lwk</code>. It looks next to <code>main.lwk</code>, one directory up, and in the current directory (edit <code>package.lwkpath</code> to change that).</p>
+<p>From plain Lua, load luawk first:</p>
+<pre><code>require "luawk"                   -- adds the .lwk searcher
+local enuf = require "enuf"       -- finds enuf.lwk</code></pre>
+<p><code>require "luawk"</code> also returns the translator, a function from luawk text to Lua text.</p>
+<h2>Things to know</h2>
+<ol>
+<li><b>Braces are required.</b> Lua's <code>then ... end</code> is not accepted for a</li>
+</ol>
+<p>   block. That is the point.</p>
+<ol>
+<li><b>In a <code>for</code>, <code>if</code> or <code>while</code> header, call with parens.</b> Write</li>
+</ol>
+<p>   <code>for _, x in ipairs({1, 2}) {</code>, not <code>ipairs{1, 2} {</code>. Without the    parens the table looks like the block.</p>
+<ol>
+<li><b><code>x += e</code> must end on its own line</b>, or at a <code>;</code> or <code>}</code>. The</li>
+</ol>
+<p>   translator closes the <code>(e)</code> there.</p>
+<ol>
+<li><b><code>[[</code> is still a Lua long string.</b> For a comprehension inside a</li>
+</ol>
+<p>   comprehension, write <code>[ [</code>.</p>
+<ol>
+<li><b>Comments are <code>--</code>.</b> <code>#t</code> is still the length of <code>t</code>.</li>
+<li><b>Patterns are Lua patterns</b>, not regular expressions. Strings join</li>
+</ol>
+<p>   with <code>..</code>, not by sitting next to each other.</p>
+<ol>
+<li><b>Initialize your variables.</b> An unset name is <code>nil</code>, not <code>""</code> or <code>0</code>.</li>
+<li><b>No <code>$1</code>, no <code>/pattern/ { action }</code>.</b> For that, loop:</li>
+</ol>
+<p>   <code>for line in io.lines() { ... }</code>.</p>
+<ol>
+<li><b>Translation is by token, not by grammar.</b> luawk does not check your</li>
+</ol>
+<p>   program. Lua does, and it reports the right line.</p>
+<h2>What is in this repo</h2>
+<table>
+<tr><th>File</th><th>What</th></tr>
+<tr><td><code>luawk.lua</code></td><td>the translator and runner</td></tr>
+<tr><td><code>md.lwk</code></td><td>markdown to html, about 100 lines</td></tr>
+<tr><td><code>enuf.lwk</code></td><td>random forests: a port of <a href="https://github.com/timm/enuf">enuf.py</a></td></tr>
+<tr><td><code>eg/hello.lwk</code></td><td>a first example</td></tr>
+<tr><td><code>eg/test.lwk</code></td><td>tests for the translator</td></tr>
+<tr><td><code>eg/enuf_demo.lwk</code>, <code>eg/enuf_test.lwk</code></td><td>demo and tests for <code>enuf.lwk</code></td></tr>
+<tr><td><code>data/</code></td><td>the two csv files from enuf</td></tr>
+<tr><td><code>docs/index.html</code></td><td>this page, made by <code>make docs</code></td></tr>
+</table>
+<h3>md.lwk</h3>
+<pre><code>lua luawk.lua md.lwk README.md &gt; docs/index.html</code></pre>
+<p>It handles headings, paragraphs, fenced code, <code>-</code> and <code>1.</code> lists, <code>&gt;</code> quotes, tables, rules, and inline code, bold, italic, links and images. Lists are flat (no nesting).</p>
+<h3>enuf.lwk</h3>
+<p>A port of <code>enuf.py</code>, function for function. With the same seed it grows the same trees:</p>
+<pre><code>$ lua luawk.lua eg/enuf_demo.lwk
+data/diabetes.csv      auc 93.49   (768 rows, train on all, test on all)</code></pre>
+<p>The AUC is the same as Python's to the last bit (93.48913634950249). Regression forests agree to about 1e-13; the gap is Python's <code>sum</code>, which adds floats with error compensation.</p>
+<p>Two changes from the Python: labels run 1..n with 0 for unknown (Python: 0..n-1 and -1), because Lua lists start at 1; and <code>Tbl:add(row, -1)</code> removes a row by identity, not by equal contents.</p>
+<h3>Runtimes</h3>
+<p>Time for the demo above: read 768 rows, grow 30 trees, score them. Best of 7 runs, whole process, on a 2-core cloud Linux box.</p>
+<table>
+<tr><th>Run</th><th>Seconds</th></tr>
+<tr><td><code>python3 demo.py</code> (CPython 3.13, enuf.py)</td><td>0.40</td></tr>
+<tr><td><code>lua luawk.lua eg/enuf_demo.lwk</code> (Lua 5.4)</td><td>0.51</td></tr>
+<tr><td>the same under LuaJIT 2.1</td><td>0.20</td></tr>
+</table>
+<p>Translating <code>enuf.lwk</code> to Lua takes under 0.01 seconds of that.</p>
+<p>Read these with care. The Lua interpreters here were the ones bundled in the Python <code>lupa</code> package, not stock <code>lua</code> and <code>luajit</code> binaries, and each Lua run paid about 0.02 seconds to start Python first. PyPy was not measured. Run <code>make time</code> on your own machine.</p>
+<h2>How it works</h2>
+<p><code>luawk.lua</code> has three parts.</p>
+<ol>
+<li><code>lex</code> cuts the source into tokens. Strings, long strings, comments and</li>
+</ol>
+<p>   white space are each one token, so nothing inside them is touched.</p>
+<ol>
+<li><code>conv</code> walks the tokens once. It keeps a paren depth, a stack of</li>
+</ol>
+<p>   pending keywords (to apply the one rule), and a stack of open braces    (so each <code>}</code> knows if it closes a block or a table). All other tokens    pass through as they are, which is why line numbers survive.</p>
+<ol>
+<li><code>comp</code> handles <code>[ ... for ... ]</code>. A <code>[</code> that follows a name, a string,</li>
+</ol>
+<p>   <code>)</code>, <code>]</code> or <code>}</code> is an index. Any other <code>[</code> is checked for a <code>for</code>.</p>
+<h2>License</h2>
+<p>MIT. See <code>LICENSE.md</code>.</p>
+</body></html>
