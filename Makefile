@@ -121,8 +121,17 @@ $(Tmp)/nvim/ftplugin/luawk.vim: Makefile | $(Tmp)/nvim/ftplugin
 # " luawk = Lua's words, C's braces. Lua's syntax file does the
 # " comments, strings and numbers; we add what luawk puts on top.
 # runtime! syntax/lua.vim
-# syn keyword luawkDef def
-# syn match   luawkOp  "&&\|||\|!=\|!"
-# hi def link luawkDef Keyword
-# hi def link luawkOp  Operator
+# " lua.vim marks "}" and the words else/in as errors, since it
+# " expects end/then; its ")" tracking desyncs too, because its
+# " function/if regions run to an "end" that luawk never writes.
+# " So drop both error rules and name the words ourselves.
+# silent! syn clear luaError luaParenError
+# syn keyword luawkDef    def
+# syn keyword luawkCond   else elseif
+# syn keyword luawkRepeat in
+# syn match   luawkOp     "&&\|||\|!=\|!"
+# hi def link luawkDef    Keyword
+# hi def link luawkCond   Conditional
+# hi def link luawkRepeat Repeat
+# hi def link luawkOp     Operator
 # let b:current_syntax = "luawk"
