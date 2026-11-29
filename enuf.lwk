@@ -52,7 +52,7 @@ def say(x) {
                   .. "]" }
   local keys = sorted([k for k, _ in pairs(x)])
   return "{" .. table.concat(
-    [":" .. k .. " " .. say(x[k]) for k of keys], " ")
+    [":${k} ${say(x[k])}" for k of keys], " ")
     .. "}" }
 
 -- config -----------------------------------------------------------------
@@ -351,7 +351,7 @@ def best_cut(xcols, rows, targets, mk, m, leaf) {
 
 Tree = class()
 def Tree.init(i, rows, y, xcols, mk, m, leaf, maxd, lvl) {
-  lvl = lvl or 0
+  lvl ||= 0
   local targets = [y(row) for row of rows]
   i.ys, i.n, i.yes = adds(targets, mk()), #rows, nil
   if (lvl < maxd) {
@@ -377,7 +377,7 @@ def Tree.leaf_of(i, row) {
 Forest = class()
 def Forest.init(i, tb, rows, y, mk) {
   local nk, xcols, m, cap
-  mk = mk or function() { return Ys(tb.nk) }
+  mk ||= function() { return Ys(tb.nk) }
   nk, xcols, m = mk().nk, tb.cols.x, nil
   if (the.rf && nk) { m = ceil(sqrt(#xcols)) }   -- regression: all columns
   cap = nk && the.cap or the.rcap

@@ -15,13 +15,13 @@ local def inline(s) {
   s = s:gsub("%[([^%]]+)%]%(([^%)]+)%)", '<a href="%2">%1</a>')
   s = s:gsub("%*%*(.-)%*%*", "<b>%1</b>"):gsub("%*(.-)%*", "<i>%1</i>")
   return (s:gsub("\1(%d+)\1", function(n) {
-    return "<code>" .. codes[tonumber(n)] .. "</code>" }))
+    return "<code>${codes[tonumber(n)]}</code>" }))
 }
 
 local def cells(s, tag) {          -- "a | b" -> "<tr><td>a</td>..</tr>"; \| is |
-  local tds = ["<" .. tag .. ">" .. inline(c:match"^%s*(.-)%s*$":gsub("\2", "|")) .. "</" .. tag .. ">"
+  local tds = ["<${tag}>" .. inline(c:match"^%s*(.-)%s*$":gsub("\2", "|")) .. "</${tag}>"
                for c in s:gsub("\\|", "\2"):gmatch"[^|]+"]
-  return "<tr>" .. table.concat(tds) .. "</tr>" }
+  return "<tr>${table.concat(tds)}</tr>" }
 
 local def md(lines) {              -- list of lines -> html string
   local out, para, i = {}, {}, 1
@@ -38,8 +38,8 @@ local def md(lines) {              -- list of lines -> html string
     i -= 1
     return got }
   local def list(pat, tag) {
-    local lis = ["<li>" .. inline(x) .. "</li>" for _, x in ipairs(take(pat))]
-    emit("<" .. tag .. ">\n" .. table.concat(lis, "\n") .. "\n</" .. tag .. ">") }
+    local lis = ["<li>${inline(x)}</li>" for x of take(pat)]
+    emit("<${tag}>\n" .. table.concat(lis, "\n") .. "\n</${tag}>") }
   while (i <= #lines) {
     local s = lines[i]
     local h, txt = s:match"^(#+)%s+(.-)%s*$"
@@ -85,11 +85,11 @@ blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; }
 
 local def page(lines) {            -- full html page; title = first heading
   local title = "untitled"
-  for _, s in ipairs(lines) {
+  for s of lines {
     if (s:match"^#+%s") { title = esc(s:match"^#+%s+(.-)%s*$"); break } }
-  return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n<title>" .. title ..
-         "</title>\n<style>" .. css .. "</style></head><body>\n" .. md(lines) ..
-         "\n</body></html>\n"
+  return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n" ..
+         "<title>${title}</title>\n<style>${css}</style></head><body>\n" ..
+         md(lines) .. "\n</body></html>\n"
 }
 
 if (arg && arg[0] && arg[0]:match"md%.lwk$") {

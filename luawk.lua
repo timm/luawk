@@ -16,7 +16,6 @@ local LONG = {["..."]=1,["..="]=1,["=="]=1,["~="]=1,["!="]=1,["<="]=1,
   [">="]=1,[".."]=1,["&&"]=1,["||"]=1,["+="]=1,["-="]=1,["*="]=1,["/="]=1,
   ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1,["||="]=1}
 local LOOP  = {["while"]=1, ["for"]=1, ["repeat"]=1}
-local VALUE = {["]"]=1, [")"]=1, ["}"]=1}   -- a `[` after these is an index
 local WORD  = {["return"]=1, ["and"]=1, ["or"]=1, ["not"]=1, ["in"]=1,
   ["of"]=1}
 
@@ -83,29 +82,23 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
     local x, p, n = t[i][1], nxt(t, i, -1), nxt(t, i, 1)
     p, n = p >= a and t[p][1] or nil, n <= b and t[n][1] or nil
     if t[i][2] then
-      if x:find"\n" then flush(); ss = #o+2 end
+      if x:find"\n" or x:find"^%-%-" then flush(); ss = #o+2 end
       E(x)
     elseif x == "def" or KW[x] then
       x = x == "def" and "function" or x
       if x == "else" and n == "if" then x = "elseif"; i = nxt(t, i, 1) end
       E(x); kws[#kws+1] = {x, pd}
-      if x == "for" and n == "(" then                 -- for (..) { : no parens
-        i = nxt(t, i, 1); E" "; pd = pd+1; kws[#kws][3] = pd end
       if x == "for" then forpos = #o end               -- for x of t { ...
     elseif x == "of" then                            -- ..is ipairs. The
       table.insert(o, (forpos or 0)+1, " _,")        -- vars are already
       E" in ipairs("; pd = pd+1; ofs = ofs+1         -- out: slip in "_,"
-    elseif x == "(" then pd = pd+1; E(x)
-    elseif x == ")" then
-      local k = kws[#kws]
-      if k and k[3] == pd then k[3] = nil else E(x) end
-      pd = pd-1
+    elseif x == "(" or x == ")" then pd = pd + (x == "(" and 1 or -1); E(x)
     elseif x == "{" then
       local k = kws[#kws]
       if ofs > 0 and k and pd == k[2]+1 and p ~= "of" then
         E")"; pd = pd-1; ofs = ofs-1 end             -- close the ipairs(
       k = kws[#kws]
-      if k and k[2] == pd and not k[3] then
+      if k and k[2] == pd then
         kws[#kws] = nil; blocks[#blocks+1] = KW[k[1]][2]
         E(KW[k[1]][1]); ss = #o+1
         loop[#blocks] = LOOP[k[1]] and #o            -- where " do" goes
@@ -124,8 +117,8 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       local lhs, op = table.concat(o, "", ss):match"^%s*(.-)%s*$", x:sub(1,-2)
       E("= "..lhs.." "..(op == "||" and "or" or op).." (")
       close, cb = pd, #blocks
-    elseif x == "[" and not (p and (VALUE[p] or p:match"^[%w_\"']"
-                                    or p:match"%]$") and not WORD[p]) then
+    elseif x == "[" and not (p and (p:match"^[%w_\"']"   -- t[i]
+                                    or p:match"[%])}]$") and not WORD[p]) then
       x, i = comp(t, i); E(x)
     elseif x == "continue" and p ~= "." and p ~= ":" and n ~= "=" then
       local j = #blocks

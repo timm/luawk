@@ -1,9 +1,10 @@
 -- tables stay tables, blocks become then/do/end
-def person(name, age) {
-  return {name=name, age=age, address={street="Main"}, tags={}}
+def person(name, age, tags) {
+  tags ||= {}                                     -- a default
+  return {name=name, age=age, address={street="Main"}, tags=tags}
 }
 
-def map(t, f) { return [f(x) for _, x in ipairs(t)] }
+def map(t, f) { return [f(x) for x of t] }
 
 who = person("tim", 60)
 who.age += 1
@@ -11,11 +12,11 @@ who.address.street ..= " St"
 who.tags[#who.tags+1] = "prof"
 
 nums = {1, 2, 3, 4, 5, 6}
-evens = [x * 10 for _, x in ipairs(nums) if x % 2 == 0]
+evens = [x * 10 for x of nums if x % 2 == 0]
 sq = map(nums, function(x) { return x * x })
 lookup = {["a"]=1, ["b"]=2}
 
-for (i = 1, #evens) {
+for i = 1, #evens {
   if (evens[i] > 30 && evens[i] != 50) { print("big", evens[i]) }
   else if (evens[i] == 20) { print("twenty") }
   else { print("small", evens[i]) }
@@ -24,5 +25,6 @@ for (i = 1, #evens) {
 n = 0
 while (n < 3) { n += 1 }
 if (!(n == 4)) { print("n", n) }
-print(who.name, who.age, who.address.street, who.tags[1], lookup.b)
+print("${who.name} is ${who.age}, on ${who.address.street}, a ${who.tags[1]}")
+print("lookup.b = ${lookup.b}")
 print(table.concat(sq, ","))

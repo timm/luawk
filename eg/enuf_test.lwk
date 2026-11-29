@@ -12,7 +12,7 @@ local def auc(file) {
 }
 
 local def ok(msg, cond) {
-  print((cond && "PASS  " or "FAIL  ") .. msg)
+  print("${cond && 'PASS' or 'FAIL'}  ${msg}")
   if (!cond) { bad += 1 }
 }
 

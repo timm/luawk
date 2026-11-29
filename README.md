@@ -65,7 +65,7 @@ the call.
 | `} else { ... }` | `else ... end` |
 | `while (c) { ... }` | `while (c) do ... end` |
 | `for i = 1, n { ... }` | `for i = 1, n do ... end` |
-| `for (k, v in pairs(t)) { ... }` | `for k, v in pairs(t) do ... end` |
+| `for k, v in pairs(t) { ... }` | `for k, v in pairs(t) do ... end` |
 | `for x of t { ... }` | `for _, x in ipairs(t) do ... end` |
 | `repeat { ... } until c` | `repeat ... until c` |
 | `do { ... }` | `do ... end` |
