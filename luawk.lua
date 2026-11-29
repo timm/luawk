@@ -7,6 +7,7 @@
 -- at the same paren depth opens a block. Every other `{` is a table.
 -- Also: `for x of t {` is `for _, x in ipairs(t) do`.
 --       `x ||= e` is `x = x or (e)`, for defaults.
+--       "n=${e}" is ("n="..tostring(e)). `continue` is a goto.
 local OPS = {["!="]="~=", ["&&"]=" and ", ["||"]=" or ", ["!"]=" not "}
 local KW = {["if"]={" then"," end"}, ["elseif"]={" then"," end"},
   ["while"]={" do"," end"}, ["for"]={" do"," end"}, ["function"]={""," end"},
@@ -14,6 +15,7 @@ local KW = {["if"]={" then"," end"}, ["elseif"]={" then"," end"},
 local LONG = {["..."]=1,["..="]=1,["=="]=1,["~="]=1,["!="]=1,["<="]=1,
   [">="]=1,[".."]=1,["&&"]=1,["||"]=1,["+="]=1,["-="]=1,["*="]=1,["/="]=1,
   ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1,["||="]=1}
+local LOOP  = {["while"]=1, ["for"]=1, ["repeat"]=1}
 local VALUE = {["]"]=1, [")"]=1, ["}"]=1}   -- a `[` after these is an index
 local WORD  = {["return"]=1, ["and"]=1, ["or"]=1, ["not"]=1, ["in"]=1,
   ["of"]=1}
@@ -66,9 +68,14 @@ local function comp(t, i)            -- [e for h if c], [k = v for h if c]
          ..body.." end return _r end)()", m
 end
 
+local function interp(s)             -- "a${e}b" -> ("a"..tostring(e).."b")
+  local q = s:sub(1,1)
+  return "("..s:gsub("%${(.-)}", function(e) local t = lex(e)
+    return q.."..tostring("..conv(t, 1, #t)..").."..q end)..")" end
+
 function conv(t, a, b)               -- tokens a..b -> Lua text
-  local o, blocks, kws, pd, ss, close, cb, i, ofs, forpos =
-      {}, {}, {}, 0, 1, nil, 0, a, 0, nil
+  local o, blocks, kws, pd, ss, close, cb, i, ofs, forpos, loop, used =
+      {}, {}, {}, 0, 1, nil, 0, a, 0, nil, {}, {}
   local function E(s) o[#o+1] = s end
   local function flush()             -- end of `x += e`: not inside a `{`
     if close == pd and cb == #blocks then E")"; close = nil end end
@@ -101,9 +108,15 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       if k and k[2] == pd and not k[3] then
         kws[#kws] = nil; blocks[#blocks+1] = KW[k[1]][2]
         E(KW[k[1]][1]); ss = #o+1
-      else blocks[#blocks+1] = "}"; E"{" end
+        loop[#blocks] = LOOP[k[1]] and #o            -- where " do" goes
+      else blocks[#blocks+1] = "}"; loop[#blocks] = nil; E"{" end
     elseif x == "}" then
       flush()
+      if used[#blocks] then                          -- loop has a continue:
+        local at = loop[#blocks]                     -- body in do..end so
+        o[at] = o[at].." do"; E" end ::continue::"   -- the label is past
+      end                                            -- the body's locals
+      used[#blocks] = nil
       local top = assert(table.remove(blocks), "luawk: unbalanced }")
       if top == "}" then E"}" elseif n ~= "else" then E(top); ss = #o+1 end
     elseif x == ";" then flush(); E(x); ss = #o+1
@@ -114,6 +127,12 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
     elseif x == "[" and not (p and (VALUE[p] or p:match"^[%w_\"']"
                                     or p:match"%]$") and not WORD[p]) then
       x, i = comp(t, i); E(x)
+    elseif x == "continue" and p ~= "." and p ~= ":" and n ~= "=" then
+      local j = #blocks
+      while j > 0 and not loop[j] do j = j-1 end
+      used[assert(j > 0 and j, "luawk: continue outside a loop")] = true
+      E"goto continue"
+    elseif x:find"^[\"']" and x:find"%${" then E(interp(x))
     else E(OPS[x] or x) end
     i = i+1
   end
@@ -131,9 +150,14 @@ local function slurp(f)
 local function compile(f)
   return assert((loadstring or load)(luawk(slurp(f)), "@"..f)) end
 
+local searchpath = package.searchpath or function(name, path) -- 5.1
+  for f in path:gmatch"[^;]+" do
+    f = f:gsub("%?", (name:gsub("%.", "/")))
+    local h = io.open(f); if h then h:close(); return f end end end
+
 package.lwkpath = package.lwkpath or "./?.lwk"
 table.insert(package.searchers or package.loaders, 2, function(name)
-  local f = package.searchpath(name, package.lwkpath)
+  local f = searchpath(name, package.lwkpath)
   if f then return compile(f), f end end)
 
 if arg and arg[0] and arg[0]:match"luawk%.lua$" then

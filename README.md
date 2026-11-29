@@ -73,6 +73,8 @@ the call.
 | `a && b`, `a \|\| b`, `!a` | `a and b`, `a or b`, `not a` |
 | `x += e` (also `-=` `*=` `/=` `..=`) | `x = x + (e)` |
 | `x \|\|= e` | `x = x or (e)`: a default, set only if `x` is nil or false |
+| `"n=${e}"` | `("n="..tostring(e))`, in `"` or `'` strings |
+| `continue` | `goto continue`, to a label at the loop's end |
 | `[e for h]` | a new list of `e`, one per turn of `for h` |
 | `[e for h if c]` | the same, keeping only turns where `c` holds |
 | `[k = v for h]` | a new table with `t[k] = v` per turn |
@@ -110,6 +112,32 @@ def range(lo, hi, step) {
 ```
 
 Functions return tables, because Lua functions return anything.
+
+### Strings
+
+In a `"` or `'` string, `${e}` is replaced by `tostring(e)`. `e` is any
+luawk expression, so `"${n != 0 && sum / n || 0}"` works. `[[long
+strings]]` are left raw, so use them for a literal `${`.
+
+```
+print("${name} is ${age}, mean ${mu}")
+```
+
+### continue
+
+`continue` skips to the next turn of the innermost `for`, `while` or
+`repeat`. It becomes a Lua `goto`, so it needs LuaJIT or Lua 5.2 and
+up. Stock Lua 5.1 has no `goto`.
+
+```
+for line in io.lines(file) {
+  if line:match"^#" { continue }
+  print(line)
+}
+```
+
+A loop that uses `continue` has its body wrapped in `do ... end`. So in
+`repeat { ... } until c`, the `c` cannot see the body's locals.
 
 ### Comprehensions
 
@@ -170,10 +198,12 @@ to Lua text.
 5. **Comments are `--`.** `#t` is still the length of `t`.
 6. **Patterns are Lua patterns**, not regular expressions. Strings join
    with `..`, not by sitting next to each other.
-7. **Initialize your variables.** An unset name is `nil`, not `""` or `0`.
-8. **No `$1`, no `/pattern/ { action }`.** For that, loop:
+7. **A `}` ends `${`.** Write `${f({1})}` as `${f(one)}` with a local
+   named `one`, and do not put the string's own quote inside `${}`.
+8. **Initialize your variables.** An unset name is `nil`, not `""` or `0`.
+9. **No `$1`, no `/pattern/ { action }`.** For that, loop:
    `for line in io.lines() { ... }`.
-9. **Translation is by token, not by grammar.** luawk does not check your
+10. **Translation is by token, not by grammar.** luawk does not check your
    program. Lua does, and it reports the right line.
 
 ## What is in this repo

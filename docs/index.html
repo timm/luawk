@@ -55,6 +55,8 @@ make test                         # run the tests in eg/</code></pre>
 <tr><td><code>a &amp;&amp; b</code>, <code>a || b</code>, <code>!a</code></td><td><code>a and b</code>, <code>a or b</code>, <code>not a</code></td></tr>
 <tr><td><code>x += e</code> (also <code>-=</code> <code>*=</code> <code>/=</code> <code>..=</code>)</td><td><code>x = x + (e)</code></td></tr>
 <tr><td><code>x ||= e</code></td><td><code>x = x or (e)</code>: a default, set only if <code>x</code> is nil or false</td></tr>
+<tr><td><code>"n=${e}"</code></td><td><code>("n="..tostring(e))</code>, in <code>"</code> or <code>'</code> strings</td></tr>
+<tr><td><code>continue</code></td><td><code>goto continue</code>, to a label at the loop's end</td></tr>
 <tr><td><code>[e for h]</code></td><td>a new list of <code>e</code>, one per turn of <code>for h</code></td></tr>
 <tr><td><code>[e for h if c]</code></td><td>the same, keeping only turns where <code>c</code> holds</td></tr>
 <tr><td><code>[k = v for h]</code></td><td>a new table with <code>t[k] = v</code> per turn</td></tr>
@@ -76,6 +78,16 @@ def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pr
   return [i for i = lo, hi, step]
 }</code></pre>
 <p>Functions return tables, because Lua functions return anything.</p>
+<h3>Strings</h3>
+<p>In a <code>"</code> or <code>'</code> string, <code>${e}</code> is replaced by <code>tostring(e)</code>. <code>e</code> is any luawk expression, so <code>"${n != 0 &amp;&amp; sum / n || 0}"</code> works. <code>[[long strings]]</code> are left raw, so use them for a literal <code>${</code>.</p>
+<pre><code>print("${name} is ${age}, mean ${mu}")</code></pre>
+<h3>continue</h3>
+<p><code>continue</code> skips to the next turn of the innermost <code>for</code>, <code>while</code> or <code>repeat</code>. It becomes a Lua <code>goto</code>, so it needs LuaJIT or Lua 5.2 and up. Stock Lua 5.1 has no <code>goto</code>.</p>
+<pre><code>for line in io.lines(file) {
+  if line:match"^#" { continue }
+  print(line)
+}</code></pre>
+<p>A loop that uses <code>continue</code> has its body wrapped in <code>do ... end</code>. So in <code>repeat { ... } until c</code>, the <code>c</code> cannot see the body's locals.</p>
 <h3>Comprehensions</h3>
 <p>The header after <code>for</code> is any Lua <code>for</code> header.</p>
 <pre><code>squares = [x * x for x = 1, 10]
@@ -115,6 +127,10 @@ local enuf = require "enuf"       -- finds enuf.lwk</code></pre>
 <li><b>Patterns are Lua patterns</b>, not regular expressions. Strings join</li>
 </ol>
 <p>   with <code>..</code>, not by sitting next to each other.</p>
+<ol>
+<li><b>A <code>}</code> ends <code>${</code>.</b> Write <code>${f({1})}</code> as <code>${f(one)}</code> with a local</li>
+</ol>
+<p>   named <code>one</code>, and do not put the string's own quote inside <code>${}</code>.</p>
 <ol>
 <li><b>Initialize your variables.</b> An unset name is <code>nil</code>, not <code>""</code> or <code>0</code>.</li>
 <li><b>No <code>$1</code>, no <code>/pattern/ { action }</code>.</b> For that, loop:</li>
