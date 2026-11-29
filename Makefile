@@ -126,10 +126,10 @@ $(Tmp)/nvim/ftplugin/luawk.vim: Makefile | $(Tmp)/nvim/ftplugin
 # " function/if regions run to an "end" that luawk never writes.
 # " So drop both error rules and name the words ourselves.
 # silent! syn clear luaError luaParenError
-# syn keyword luawkDef    def
+# syn keyword luawkDef    def let
 # syn keyword luawkCond   else elseif
 # syn keyword luawkRepeat in
-# syn match   luawkOp     "&&\|||\|!=\|!"
+# syn match   luawkOp     "!="
 # hi def link luawkDef    Keyword
 # hi def link luawkCond   Conditional
 # hi def link luawkRepeat Repeat

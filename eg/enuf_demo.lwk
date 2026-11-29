@@ -1,11 +1,11 @@
 -- enuf out of the box: grow a forest, score it.
 -- Run: lua luawk.lua eg/enuf_demo.lwk [file.csv]
-local b = require "enuf"
+let b = require "enuf"
 
-local file = arg[1] or "data/diabetes.csv"
-local tb = b.Tbl(b.csv(file))                 -- read; label cells -> 1..nk
-local at = tb.cols.klass.at
-local y  = function(row) { return row.labels[at] }   -- a row's label
-local f  = b.Forest(tb, tb.rows, y)           -- b.the.trees (30) of them
+let file = arg[1] or "data/diabetes.csv"
+let tb = b.Tbl(b.csv(file))                 -- read; label cells -> 1..nk
+let at = tb.cols.klass.at
+let y  = function(row) { return row.labels[at] }   -- a row's label
+let f  = b.Forest(tb, tb.rows, y)           -- b.the.trees (30) of them
 print(("%-22s auc %.2f   (%d rows, train on all, test on all)"):format(
       file, b.aucs(f:votes(tb.rows, y)), #tb.rows))

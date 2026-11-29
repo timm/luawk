@@ -19,7 +19,7 @@ who.age += 1
 olds = [p.name for _, p in ipairs({who}) if p.age > 40]
 
 for i, name in ipairs(olds) {
-  if (i == 1 && name != "") { print("first", name) }
+  if (i == 1 and name != "") { print("first", name) }
   else { print(i, name) }
 }
 ```
@@ -58,7 +58,8 @@ the call.
 | You write | Lua gets |
 |---|---|
 | `def f(a, b) { ... }` | `function f(a, b) ... end` |
-| `local def f(a) { ... }` | `local function f(a) ... end` |
+| `let f(a) { ... }` | `local function f(a) ... end` |
+| `let x = 1` | `local x = 1` |
 | `function(a) { ... }` | `function(a) ... end` |
 | `if (c) { ... }` | `if (c) then ... end` |
 | `} else if (c) { ... }` | `elseif (c) then ...` |
@@ -70,9 +71,8 @@ the call.
 | `repeat { ... } until c` | `repeat ... until c` |
 | `do { ... }` | `do ... end` |
 | `a != b` | `a ~= b` |
-| `a && b`, `a \|\| b`, `!a` | `a and b`, `a or b`, `not a` |
 | `x += e` (also `-=` `*=` `/=` `..=`) | `x = x + (e)` |
-| `x \|\|= e` | `x = x or (e)`: a default, set only if `x` is nil or false |
+| `x or= e` | `x = x or (e)`: a default, set only if `x` is nil or false |
 | `"n=${e}"` | `("n="..tostring(e))`, in `"` or `'` strings |
 | `continue` | `goto continue`, to a label at the loop's end |
 | `[e for h]` | a new list of `e`, one per turn of `for h` |
@@ -83,11 +83,13 @@ Parens around conditions are optional: `if x > 1 { ... }` also works.
 
 ### Functions
 
-`def` is short for `function`. As in Lua, `def f()` makes a global and
-`local def f()` makes a local. Methods are plain Lua:
+`def` is short for `function`, and makes a global (or a field: methods
+are plain Lua). `let f()` makes a local function, and `let x = 1` a
+local variable. Logic is Lua's words: `and`, `or`, `not`. The one
+symbol kept is `!=`.
 
 ```
-local Num = {}
+let Num = {}
 def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)
 ```
 
@@ -106,7 +108,7 @@ Defaults for optional arguments are one line each:
 
 ```
 def range(lo, hi, step) {
-  step ||= 1
+  step or= 1
   return [i for i = lo, hi, step]
 }
 ```
@@ -116,7 +118,7 @@ Functions return tables, because Lua functions return anything.
 ### Strings
 
 In a `"` or `'` string, `${e}` is replaced by `tostring(e)`. `e` is any
-luawk expression, so `"${n != 0 && sum / n || 0}"` works. `[[long
+luawk expression, so `"${n != 0 and sum / n or 0}"` works. `[[long
 strings]]` are left raw, so use them for a literal `${`.
 
 ```
@@ -178,7 +180,7 @@ From plain Lua, load luawk first:
 
 ```
 require "luawk"                   -- adds the .lwk searcher
-local enuf = require "enuf"       -- finds enuf.lwk
+local enuf = require "enuf"      -- finds enuf.lwk
 ```
 
 `require "luawk"` also returns the translator, a function from luawk text
@@ -191,7 +193,7 @@ to Lua text.
 2. **In a `for`, `if` or `while` header, call with parens.** Write
    `for _, x in ipairs({1, 2}) {`, not `ipairs{1, 2} {`. Without the
    parens the table looks like the block.
-3. **`x += e` and `x ||= e` must end on their own line**, or at a `;`
+3. **`x += e` and `x or= e` must end on their own line**, or at a `;`
    or `}`. The translator closes the `(e)` there.
 4. **`[[` is still a Lua long string.** For a comprehension inside a
    comprehension, write `[ [`.

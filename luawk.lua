@@ -6,15 +6,16 @@
 -- One rule: after if/while/for/function/def/else/repeat/do, the first `{`
 -- at the same paren depth opens a block. Every other `{` is a table.
 -- Also: `for x of t {` is `for _, x in ipairs(t) do`.
---       `x ||= e` is `x = x or (e)`, for defaults.
+--       `let` is `local`; `let f(a) {` is a local function.
+--       `x or= e` is `x = x or (e)`, for defaults. `!=` is `~=`.
 --       "n=${e}" is ("n="..tostring(e)). `continue` is a goto.
-local OPS = {["!="]="~=", ["&&"]=" and ", ["||"]=" or ", ["!"]=" not "}
+local OPS = {["!="]="~="}
 local KW = {["if"]={" then"," end"}, ["elseif"]={" then"," end"},
   ["while"]={" do"," end"}, ["for"]={" do"," end"}, ["function"]={""," end"},
   ["else"]={""," end"}, ["do"]={""," end"}, ["repeat"]={""," "}}
 local LONG = {["..."]=1,["..="]=1,["=="]=1,["~="]=1,["!="]=1,["<="]=1,
-  [">="]=1,[".."]=1,["&&"]=1,["||"]=1,["+="]=1,["-="]=1,["*="]=1,["/="]=1,
-  ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1,["||="]=1}
+  [">="]=1,[".."]=1,["+="]=1,["-="]=1,["*="]=1,["/="]=1,
+  ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1}
 local LOOP  = {["while"]=1, ["for"]=1, ["repeat"]=1}
 local WORD  = {["return"]=1, ["and"]=1, ["or"]=1, ["not"]=1, ["in"]=1,
   ["of"]=1}
@@ -84,6 +85,10 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
     if t[i][2] then
       if x:find"\n" or x:find"^%-%-" then flush(); ss = #o+2 end
       E(x)
+    elseif x == "let" and p ~= "." then              -- let x = .., or
+      local f = t[nxt(t, nxt(t, i, 1), 1)]           -- let f(..) { : a
+      if f and f[1] == "(" then E"local function"    -- local function
+        kws[#kws+1] = {"function", pd} else E"local" end
     elseif x == "def" or KW[x] then
       x = x == "def" and "function" or x
       if x == "else" and n == "if" then x = "elseif"; i = nxt(t, i, 1) end
@@ -113,9 +118,10 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       local top = assert(table.remove(blocks), "luawk: unbalanced }")
       if top == "}" then E"}" elseif n ~= "else" then E(top); ss = #o+1 end
     elseif x == ";" then flush(); E(x); ss = #o+1
-    elseif x:match"^[%+%-%*/]=$" or x == "..=" or x == "||=" then -- x += e
-      local lhs, op = table.concat(o, "", ss):match"^%s*(.-)%s*$", x:sub(1,-2)
-      E("= "..lhs.." "..(op == "||" and "or" or op).." (")
+    elseif x:match"^[%+%-%*/]=$" or x == "..=" or x == "or" and n == "=" then
+      if x == "or" then x = "or="; i = nxt(t, i, 1) end      -- x += e
+      local lhs = table.concat(o, "", ss):match"^%s*(.-)%s*$"
+      E("= "..lhs.." "..x:sub(1,-2).." (")
       close, cb = pd, #blocks
     elseif x == "[" and not (p and (p:match"^[%w_\"']"   -- t[i]
                                     or p:match"[%])}]$") and not WORD[p]) then

@@ -3,11 +3,11 @@
 -- Knows: # headings, paragraphs, ``` fences, - and 1. lists, > quotes,
 -- | tables |, --- rules, and inline `code`, **bold**, *italic*,
 -- [links](url), ![images](url).
-local def esc(s) {
+let esc(s) {
   return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) }
 
-local def inline(s) {
-  local codes = {}                 -- hide code spans from the other rules
+let inline(s) {
+  let codes = {}                 -- hide code spans from the other rules
   s = esc(s):gsub("`([^`]+)`", function(c) {
     codes[#codes+1] = c
     return "\1" .. #codes .. "\1" })
@@ -18,40 +18,40 @@ local def inline(s) {
     return "<code>${codes[tonumber(n)]}</code>" }))
 }
 
-local def cells(s, tag) {          -- "a | b" -> "<tr><td>a</td>..</tr>"; \| is |
-  local tds = ["<${tag}>" .. inline(c:match"^%s*(.-)%s*$":gsub("\2", "|")) .. "</${tag}>"
+let cells(s, tag) {          -- "a | b" -> "<tr><td>a</td>..</tr>"; \| is |
+  let tds = ["<${tag}>" .. inline(c:match"^%s*(.-)%s*$":gsub("\2", "|")) .. "</${tag}>"
                for c in s:gsub("\\|", "\2"):gmatch"[^|]+"]
   return "<tr>${table.concat(tds)}</tr>" }
 
-local def md(lines) {              -- list of lines -> html string
-  local out, para, i = {}, {}, 1
-  local def emit(s) { out[#out+1] = s }
-  local def flush() {              -- close the open paragraph, if any
+let md(lines) {              -- list of lines -> html string
+  let out, para, i = {}, {}, 1
+  let emit(s) { out[#out+1] = s }
+  let flush() {              -- close the open paragraph, if any
     if (#para > 0) { emit("<p>" .. inline(table.concat(para, " ")) .. "</p>") }
     para = {} }
-  local def take(pat) {            -- eat the run of lines that match pat
-    local got = {}
+  let take(pat) {            -- eat the run of lines that match pat
+    let got = {}
     flush()
-    while (i <= #lines && lines[i]:match(pat)) {
+    while (i <= #lines and lines[i]:match(pat)) {
       got[#got+1] = lines[i]:match(pat)
       i += 1 }
     i -= 1
     return got }
-  local def list(pat, tag) {
-    local lis = ["<li>${inline(x)}</li>" for x of take(pat)]
+  let list(pat, tag) {
+    let lis = ["<li>${inline(x)}</li>" for x of take(pat)]
     emit("<${tag}>\n" .. table.concat(lis, "\n") .. "\n</${tag}>") }
   while (i <= #lines) {
-    local s = lines[i]
-    local h, txt = s:match"^(#+)%s+(.-)%s*$"
+    let s = lines[i]
+    let h, txt = s:match"^(#+)%s+(.-)%s*$"
     if (s:match"^```") {
-      local code = {}
+      let code = {}
       flush()
       i += 1
-      while (i <= #lines && !lines[i]:match"^```") {
+      while (i <= #lines and not lines[i]:match"^```") {
         code[#code+1] = esc(lines[i])
         i += 1 }
       emit("<pre><code>" .. table.concat(code, "\n") .. "</code></pre>")
-    } else if (h && #h <= 6) {
+    } else if (h and #h <= 6) {
       flush()
       emit(("<h%d>%s</h%d>"):format(#h, inline(txt), #h))
     } else if (s:match"^%s*$") { flush()
@@ -61,10 +61,10 @@ local def md(lines) {              -- list of lines -> html string
     } else if (s:match"^>") {
       emit("<blockquote>" .. inline(table.concat(take"^>%s?(.*)", " ")) .. "</blockquote>")
     } else if (s:match"^%s*|.*|%s*$") {
-      local rows = take"^%s*|(.*)|%s*$"
-      local head = rows[2] && rows[2]:match"^[%s|:%-]+$"
-      local trs = [cells(r, head && j == 1 && "th" or "td")
-                   for j, r in ipairs(rows) if !(head && j == 2)]
+      let rows = take"^%s*|(.*)|%s*$"
+      let head = rows[2] and rows[2]:match"^[%s|:%-]+$"
+      let trs = [cells(r, head and j == 1 and "th" or "td")
+                   for j, r in ipairs(rows) if not (head and j == 2)]
       emit("<table>\n" .. table.concat(trs, "\n") .. "\n</table>")
     } else { para[#para+1] = s }
     i += 1
@@ -73,7 +73,7 @@ local def md(lines) {              -- list of lines -> html string
   return table.concat(out, "\n")
 }
 
-local css = [[
+let css = [[
 body { max-width: 46em; margin: 2em auto; padding: 0 1em; line-height: 1.5;
        font-family: system-ui, sans-serif; color: #222; }
 pre  { background: #f4f4f4; padding: .8em; overflow-x: auto; }
@@ -83,8 +83,8 @@ table { border-collapse: collapse; }
 blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; }
 ]]
 
-local def page(lines) {            -- full html page; title = first heading
-  local title = "untitled"
+let page(lines) {            -- full html page; title = first heading
+  let title = "untitled"
   for s of lines {
     if (s:match"^#+%s") { title = esc(s:match"^#+%s+(.-)%s*$"); break } }
   return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n" ..
@@ -92,8 +92,8 @@ local def page(lines) {            -- full html page; title = first heading
          md(lines) .. "\n</body></html>\n"
 }
 
-if (arg && arg[0] && arg[0]:match"md%.lwk$") {
-  local lines = [s for s in (arg[1] && io.lines(arg[1]) or io.lines())]
+if (arg and arg[0] and arg[0]:match"md%.lwk$") {
+  let lines = [s for s in (arg[1] and io.lines(arg[1]) or io.lines())]
   io.write(page(lines))
 }
 return {md=md, page=page, inline=inline, esc=esc}

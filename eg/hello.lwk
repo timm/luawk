@@ -1,6 +1,6 @@
 -- tables stay tables, blocks become then/do/end
 def person(name, age, tags) {
-  tags ||= {}                                     -- a default
+  tags or= {}                                     -- a default
   return {name=name, age=age, address={street="Main"}, tags=tags}
 }
 
@@ -17,14 +17,14 @@ sq = map(nums, function(x) { return x * x })
 lookup = {["a"]=1, ["b"]=2}
 
 for i = 1, #evens {
-  if (evens[i] > 30 && evens[i] != 50) { print("big", evens[i]) }
+  if (evens[i] > 30 and evens[i] != 50) { print("big", evens[i]) }
   else if (evens[i] == 20) { print("twenty") }
   else { print("small", evens[i]) }
 }
 
 n = 0
 while (n < 3) { n += 1 }
-if (!(n == 4)) { print("n", n) }
+if (not (n == 4)) { print("n", n) }
 print("${who.name} is ${who.age}, on ${who.address.street}, a ${who.tags[1]}")
 print("lookup.b = ${lookup.b}")
 print(table.concat(sq, ","))

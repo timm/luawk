@@ -23,7 +23,7 @@ who.age += 1
 olds = [p.name for _, p in ipairs({who}) if p.age &gt; 40]
 
 for i, name in ipairs(olds) {
-  if (i == 1 &amp;&amp; name != "") { print("first", name) }
+  if (i == 1 and name != "") { print("first", name) }
   else { print(i, name) }
 }</code></pre>
 <p>Why: awk has the right look (<code>function f(x) { ... }</code>) but the wrong data. You cannot return an array, cannot write <code>who.address.street</code>, and nested arrays need tricks. Lua has the right data but a wordy look. luawk is the awk look on Lua data.</p>
@@ -40,7 +40,8 @@ make test                         # run the tests in eg/</code></pre>
 <table>
 <tr><th>You write</th><th>Lua gets</th></tr>
 <tr><td><code>def f(a, b) { ... }</code></td><td><code>function f(a, b) ... end</code></td></tr>
-<tr><td><code>local def f(a) { ... }</code></td><td><code>local function f(a) ... end</code></td></tr>
+<tr><td><code>let f(a) { ... }</code></td><td><code>local function f(a) ... end</code></td></tr>
+<tr><td><code>let x = 1</code></td><td><code>local x = 1</code></td></tr>
 <tr><td><code>function(a) { ... }</code></td><td><code>function(a) ... end</code></td></tr>
 <tr><td><code>if (c) { ... }</code></td><td><code>if (c) then ... end</code></td></tr>
 <tr><td><code>} else if (c) { ... }</code></td><td><code>elseif (c) then ...</code></td></tr>
@@ -52,9 +53,8 @@ make test                         # run the tests in eg/</code></pre>
 <tr><td><code>repeat { ... } until c</code></td><td><code>repeat ... until c</code></td></tr>
 <tr><td><code>do { ... }</code></td><td><code>do ... end</code></td></tr>
 <tr><td><code>a != b</code></td><td><code>a ~= b</code></td></tr>
-<tr><td><code>a &amp;&amp; b</code>, <code>a || b</code>, <code>!a</code></td><td><code>a and b</code>, <code>a or b</code>, <code>not a</code></td></tr>
 <tr><td><code>x += e</code> (also <code>-=</code> <code>*=</code> <code>/=</code> <code>..=</code>)</td><td><code>x = x + (e)</code></td></tr>
-<tr><td><code>x ||= e</code></td><td><code>x = x or (e)</code>: a default, set only if <code>x</code> is nil or false</td></tr>
+<tr><td><code>x or= e</code></td><td><code>x = x or (e)</code>: a default, set only if <code>x</code> is nil or false</td></tr>
 <tr><td><code>"n=${e}"</code></td><td><code>("n="..tostring(e))</code>, in <code>"</code> or <code>'</code> strings</td></tr>
 <tr><td><code>continue</code></td><td><code>goto continue</code>, to a label at the loop's end</td></tr>
 <tr><td><code>[e for h]</code></td><td>a new list of <code>e</code>, one per turn of <code>for h</code></td></tr>
@@ -63,8 +63,8 @@ make test                         # run the tests in eg/</code></pre>
 </table>
 <p>Parens around conditions are optional: <code>if x &gt; 1 { ... }</code> also works.</p>
 <h3>Functions</h3>
-<p><code>def</code> is short for <code>function</code>. As in Lua, <code>def f()</code> makes a global and <code>local def f()</code> makes a local. Methods are plain Lua:</p>
-<pre><code>local Num = {}
+<p><code>def</code> is short for <code>function</code>, and makes a global (or a field: methods are plain Lua). <code>let f()</code> makes a local function, and <code>let x = 1</code> a local variable. Logic is Lua's words: <code>and</code>, <code>or</code>, <code>not</code>. The one symbol kept is <code>!=</code>.</p>
+<pre><code>let Num = {}
 def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pre>
 <p>The awk habit of declaring locals as extra parameters works unchanged, because Lua parameters are locals:</p>
 <pre><code>def mean(t,    n, sum) {
@@ -74,12 +74,12 @@ def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pr
 }</code></pre>
 <p>Defaults for optional arguments are one line each:</p>
 <pre><code>def range(lo, hi, step) {
-  step ||= 1
+  step or= 1
   return [i for i = lo, hi, step]
 }</code></pre>
 <p>Functions return tables, because Lua functions return anything.</p>
 <h3>Strings</h3>
-<p>In a <code>"</code> or <code>'</code> string, <code>${e}</code> is replaced by <code>tostring(e)</code>. <code>e</code> is any luawk expression, so <code>"${n != 0 &amp;&amp; sum / n || 0}"</code> works. <code>[[long strings]]</code> are left raw, so use them for a literal <code>${</code>.</p>
+<p>In a <code>"</code> or <code>'</code> string, <code>${e}</code> is replaced by <code>tostring(e)</code>. <code>e</code> is any luawk expression, so <code>"${n != 0 and sum / n or 0}"</code> works. <code>[[long strings]]</code> are left raw, so use them for a literal <code>${</code>.</p>
 <pre><code>print("${name} is ${age}, mean ${mu}")</code></pre>
 <h3>continue</h3>
 <p><code>continue</code> skips to the next turn of the innermost <code>for</code>, <code>while</code> or <code>repeat</code>. It becomes a Lua <code>goto</code>, so it needs LuaJIT or Lua 5.2 and up. Stock Lua 5.1 has no <code>goto</code>.</p>
@@ -103,7 +103,7 @@ lines   = [s for s in io.lines(file)]</code></pre>
 <p>A <code>.lwk</code> file ends with <code>return {...}</code>, like a Lua module. When a program is started with <code>lua luawk.lua main.lwk</code>, <code>require "x"</code> also finds <code>x.lwk</code>. It looks next to <code>main.lwk</code>, one directory up, and in the current directory (edit <code>package.lwkpath</code> to change that).</p>
 <p>From plain Lua, load luawk first:</p>
 <pre><code>require "luawk"                   -- adds the .lwk searcher
-local enuf = require "enuf"       -- finds enuf.lwk</code></pre>
+local enuf = require "enuf"      -- finds enuf.lwk</code></pre>
 <p><code>require "luawk"</code> also returns the translator, a function from luawk text to Lua text.</p>
 <h2>Things to know</h2>
 <ol>
@@ -115,7 +115,7 @@ local enuf = require "enuf"       -- finds enuf.lwk</code></pre>
 </ol>
 <p>   <code>for _, x in ipairs({1, 2}) {</code>, not <code>ipairs{1, 2} {</code>. Without the    parens the table looks like the block.</p>
 <ol>
-<li><b><code>x += e</code> and <code>x ||= e</code> must end on their own line</b>, or at a <code>;</code></li>
+<li><b><code>x += e</code> and <code>x or= e</code> must end on their own line</b>, or at a <code>;</code></li>
 </ol>
 <p>   or <code>}</code>. The translator closes the <code>(e)</code> there.</p>
 <ol>
