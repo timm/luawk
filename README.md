@@ -1,9 +1,9 @@
 # luawk
 
-Lua with braces, comprehensions, `for x of t`, and `+=`. No `then`,
-no `do`, no `end`.
+Lua with braces, comprehensions, `for x of t`, `let`, `+=`, `or=` and
+`"${e}"` strings. No `then`, no `do`, no `end`.
 
-luawk is one file, `luawk.lua` (about 120 lines of code). It rewrites a
+luawk is one file, `luawk.lua` (about 150 lines of code). It rewrites a
 `.lwk` file into plain Lua, token by token, and runs it. Everything else
 is Lua: the same tables, the same libraries, the same speed.
 
@@ -16,11 +16,11 @@ who = person("tim", 60)
 who.address.street = "Main"                     -- dots, all the way down
 who.age += 1
 
-olds = [p.name for _, p in ipairs({who}) if p.age > 40]
+let olds = [p.name for p of {who} if p.age > 40]
 
 for i, name in ipairs(olds) {
-  if (i == 1 and name != "") { print("first", name) }
-  else { print(i, name) }
+  if (i == 1 and name != "") { print("first ${name}") }
+  else { print("${i}: ${name}") }
 }
 ```
 
@@ -31,8 +31,9 @@ awk look on Lua data.
 
 ## Install and run
 
-Copy `luawk.lua` somewhere. It needs Lua 5.1 or later (5.4, 5.5 and
-LuaJIT are tested) and nothing else.
+Copy `luawk.lua` somewhere. It needs Lua 5.1 or later (5.1, 5.4, 5.5 and
+LuaJIT are tested) and nothing else. One feature, `continue`, needs
+LuaJIT or Lua 5.2 and up.
 
 ```
 lua luawk.lua file.lwk [args]     # run file.lwk
@@ -45,8 +46,8 @@ make test                         # run the tests in eg/
 Lua already uses `{ }` for tables. luawk also uses them for blocks. One
 rule tells them apart:
 
-> After `if`, `else`, `while`, `for`, `function`, `def`, `repeat` or `do`,
-> the first `{` at the same paren depth opens a block.
+> After `if`, `else`, `while`, `for`, `function`, `def`, `let f(`,
+> `repeat` or `do`, the first `{` at the same paren depth opens a block.
 > Every other `{` is a table.
 
 So in `if (x) { y = {1, 2} }` the first brace is a block and the second is
@@ -100,7 +101,7 @@ because Lua parameters are locals:
 ```
 def mean(t,    n, sum) {
   n, sum = 0, 0
-  for _, x in ipairs(t) { n += 1; sum += x }
+  for x of t { n += 1; sum += x }
   return sum / n
 }
 ```
@@ -148,8 +149,8 @@ The header after `for` is any Lua `for` header.
 
 ```
 squares = [x * x for x = 1, 10]
-evens   = [x for _, x in ipairs(t) if x % 2 == 0]
-lens    = [w = #w for _, w in ipairs(words)]    -- a dictionary
+evens   = [x for x of t if x % 2 == 0]
+lens    = [w = #w for w of words]               -- a dictionary
 lines   = [s for s in io.lines(file)]
 ```
 
@@ -181,7 +182,7 @@ From plain Lua, load luawk first:
 
 ```
 require "luawk"                   -- adds the .lwk searcher
-local enuf = require "enuf"      -- finds enuf.lwk
+local enuf = require "enuf"       -- finds enuf.lwk
 ```
 
 `require "luawk"` also returns the translator, a function from luawk text
@@ -194,8 +195,8 @@ to Lua text.
 2. **In a `for`, `if` or `while` header, call with parens.** Write
    `for _, x in ipairs({1, 2}) {`, not `ipairs{1, 2} {`. Without the
    parens the table looks like the block.
-3. **`x += e`, `x or= e` and `x and= e` must end on their own line**, or at a `;`
-   or `}`. The translator closes the `(e)` there.
+3. **`x += e`, `x or= e` and `x and= e` end at the end of the line**,
+   or at a `;`, `}` or comment. The translator closes the `(e)` there.
 4. **`[[` is still a Lua long string.** For a comprehension inside a
    comprehension, write `[ [`.
 5. **Comments are `--`.** `#t` is still the length of `t`.
@@ -203,10 +204,14 @@ to Lua text.
    with `..`, not by sitting next to each other.
 7. **A `}` ends `${`.** Write `${f({1})}` as `${f(one)}` with a local
    named `one`, and do not put the string's own quote inside `${}`.
-8. **Initialize your variables.** An unset name is `nil`, not `""` or `0`.
-9. **No `$1`, no `/pattern/ { action }`.** For that, loop:
+8. **Logic is words.** `and`, `or`, `not`; luawk has no `&&`, `||`
+   or `!`. `!=` (or Lua's own `~=`) is not-equal.
+9. **`let` and `continue` are taken.** Do not name a variable either
+   one (a field such as `t.let` is fine).
+10. **Initialize your variables.** An unset name is `nil`, not `""` or `0`.
+11. **No `$1`, no `/pattern/ { action }`.** For that, loop:
    `for line in io.lines() { ... }`.
-10. **Translation is by token, not by grammar.** luawk does not check your
+12. **Translation is by token, not by grammar.** luawk does not check your
    program. Lua does, and it reports the right line.
 
 ## What is in this repo
@@ -270,7 +275,7 @@ measured. Run `make time` on your own machine.
 
 ## How it works
 
-`luawk.lua` has three parts.
+`luawk.lua` has four parts.
 
 1. `lex` cuts the source into tokens. Strings, long strings, comments and
    white space are each one token, so nothing inside them is touched.
@@ -280,6 +285,9 @@ measured. Run `make time` on your own machine.
    pass through as they are, which is why line numbers survive.
 3. `comp` handles `[ ... for ... ]`. A `[` that follows a name, a string,
    `)`, `]` or `}` is an index. Any other `[` is checked for a `for`.
+4. `interp` handles `"${e}"`: it cuts each `e` out of the string, runs it
+   through `lex` and `conv` like any other code, and joins the pieces
+   with `..`.
 
 ## License
 

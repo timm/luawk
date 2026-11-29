@@ -10,8 +10,8 @@ table { border-collapse: collapse; }
 blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; }
 </style></head><body>
 <h1>luawk</h1>
-<p>Lua with braces, comprehensions, <code>for x of t</code>, and <code>+=</code>. No <code>then</code>, no <code>do</code>, no <code>end</code>.</p>
-<p>luawk is one file, <code>luawk.lua</code> (about 120 lines of code). It rewrites a <code>.lwk</code> file into plain Lua, token by token, and runs it. Everything else is Lua: the same tables, the same libraries, the same speed.</p>
+<p>Lua with braces, comprehensions, <code>for x of t</code>, <code>let</code>, <code>+=</code>, <code>or=</code> and <code>"${e}"</code> strings. No <code>then</code>, no <code>do</code>, no <code>end</code>.</p>
+<p>luawk is one file, <code>luawk.lua</code> (about 150 lines of code). It rewrites a <code>.lwk</code> file into plain Lua, token by token, and runs it. Everything else is Lua: the same tables, the same libraries, the same speed.</p>
 <pre><code>def person(name, age) {
   return {name=name, age=age, address={}}       -- tables are still { }
 }
@@ -20,21 +20,21 @@ who = person("tim", 60)
 who.address.street = "Main"                     -- dots, all the way down
 who.age += 1
 
-olds = [p.name for _, p in ipairs({who}) if p.age &gt; 40]
+let olds = [p.name for p of {who} if p.age &gt; 40]
 
 for i, name in ipairs(olds) {
-  if (i == 1 and name != "") { print("first", name) }
-  else { print(i, name) }
+  if (i == 1 and name != "") { print("first ${name}") }
+  else { print("${i}: ${name}") }
 }</code></pre>
 <p>Why: awk has the right look (<code>function f(x) { ... }</code>) but the wrong data. You cannot return an array, cannot write <code>who.address.street</code>, and nested arrays need tricks. Lua has the right data but a wordy look. luawk is the awk look on Lua data.</p>
 <h2>Install and run</h2>
-<p>Copy <code>luawk.lua</code> somewhere. It needs Lua 5.1 or later (5.4, 5.5 and LuaJIT are tested) and nothing else.</p>
+<p>Copy <code>luawk.lua</code> somewhere. It needs Lua 5.1 or later (5.1, 5.4, 5.5 and LuaJIT are tested) and nothing else. One feature, <code>continue</code>, needs LuaJIT or Lua 5.2 and up.</p>
 <pre><code>lua luawk.lua file.lwk [args]     # run file.lwk
 lua luawk.lua -c file.lwk         # print the generated Lua, do not run it
 make test                         # run the tests in eg/</code></pre>
 <h2>The one rule</h2>
 <p>Lua already uses <code>{ }</code> for tables. luawk also uses them for blocks. One rule tells them apart:</p>
-<blockquote>After <code>if</code>, <code>else</code>, <code>while</code>, <code>for</code>, <code>function</code>, <code>def</code>, <code>repeat</code> or <code>do</code>, the first <code>{</code> at the same paren depth opens a block. Every other <code>{</code> is a table.</blockquote>
+<blockquote>After <code>if</code>, <code>else</code>, <code>while</code>, <code>for</code>, <code>function</code>, <code>def</code>, <code>let f(</code>, <code>repeat</code> or <code>do</code>, the first <code>{</code> at the same paren depth opens a block. Every other <code>{</code> is a table.</blockquote>
 <p>So in <code>if (x) { y = {1, 2} }</code> the first brace is a block and the second is a table. In <code>f(function(a) { return {a} })</code> the same thing holds, inside the call.</p>
 <h2>What luawk adds to Lua</h2>
 <table>
@@ -70,7 +70,7 @@ def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pr
 <p>The awk habit of declaring locals as extra parameters works unchanged, because Lua parameters are locals:</p>
 <pre><code>def mean(t,    n, sum) {
   n, sum = 0, 0
-  for _, x in ipairs(t) { n += 1; sum += x }
+  for x of t { n += 1; sum += x }
   return sum / n
 }</code></pre>
 <p>Defaults for optional arguments are one line each:</p>
@@ -92,8 +92,8 @@ def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pr
 <h3>Comprehensions</h3>
 <p>The header after <code>for</code> is any Lua <code>for</code> header.</p>
 <pre><code>squares = [x * x for x = 1, 10]
-evens   = [x for _, x in ipairs(t) if x % 2 == 0]
-lens    = [w = #w for _, w in ipairs(words)]    -- a dictionary
+evens   = [x for x of t if x % 2 == 0]
+lens    = [w = #w for w of words]               -- a dictionary
 lines   = [s for s in io.lines(file)]</code></pre>
 <p>A comprehension becomes a small function that builds and returns a table. That costs one closure per use. Inside a hot loop, write the loop by hand.</p>
 <h2>Line numbers are kept</h2>
@@ -104,7 +104,7 @@ lines   = [s for s in io.lines(file)]</code></pre>
 <p>A <code>.lwk</code> file ends with <code>return {...}</code>, like a Lua module. When a program is started with <code>lua luawk.lua main.lwk</code>, <code>require "x"</code> also finds <code>x.lwk</code>. It looks next to <code>main.lwk</code>, one directory up, and in the current directory (edit <code>package.lwkpath</code> to change that).</p>
 <p>From plain Lua, load luawk first:</p>
 <pre><code>require "luawk"                   -- adds the .lwk searcher
-local enuf = require "enuf"      -- finds enuf.lwk</code></pre>
+local enuf = require "enuf"       -- finds enuf.lwk</code></pre>
 <p><code>require "luawk"</code> also returns the translator, a function from luawk text to Lua text.</p>
 <h2>Things to know</h2>
 <ol>
@@ -116,9 +116,9 @@ local enuf = require "enuf"      -- finds enuf.lwk</code></pre>
 </ol>
 <p>   <code>for _, x in ipairs({1, 2}) {</code>, not <code>ipairs{1, 2} {</code>. Without the    parens the table looks like the block.</p>
 <ol>
-<li><b><code>x += e</code>, <code>x or= e</code> and <code>x and= e</code> must end on their own line</b>, or at a <code>;</code></li>
+<li><b><code>x += e</code>, <code>x or= e</code> and <code>x and= e</code> end at the end of the line</b>,</li>
 </ol>
-<p>   or <code>}</code>. The translator closes the <code>(e)</code> there.</p>
+<p>   or at a <code>;</code>, <code>}</code> or comment. The translator closes the <code>(e)</code> there.</p>
 <ol>
 <li><b><code>[[</code> is still a Lua long string.</b> For a comprehension inside a</li>
 </ol>
@@ -132,6 +132,14 @@ local enuf = require "enuf"      -- finds enuf.lwk</code></pre>
 <li><b>A <code>}</code> ends <code>${</code>.</b> Write <code>${f({1})}</code> as <code>${f(one)}</code> with a local</li>
 </ol>
 <p>   named <code>one</code>, and do not put the string's own quote inside <code>${}</code>.</p>
+<ol>
+<li><b>Logic is words.</b> <code>and</code>, <code>or</code>, <code>not</code>; luawk has no <code>&amp;&amp;</code>, <code>||</code></li>
+</ol>
+<p>   or <code>!</code>. <code>!=</code> (or Lua's own <code>~=</code>) is not-equal.</p>
+<ol>
+<li><b><code>let</code> and <code>continue</code> are taken.</b> Do not name a variable either</li>
+</ol>
+<p>   one (a field such as <code>t.let</code> is fine).</p>
 <ol>
 <li><b>Initialize your variables.</b> An unset name is <code>nil</code>, not <code>""</code> or <code>0</code>.</li>
 <li><b>No <code>$1</code>, no <code>/pattern/ { action }</code>.</b> For that, loop:</li>
@@ -173,7 +181,7 @@ data/diabetes.csv      auc 93.49   (768 rows, train on all, test on all)</code><
 <p>Translating <code>enuf.lwk</code> to Lua takes under 0.01 seconds of that.</p>
 <p>Read these with care. The Lua interpreters here were the ones bundled in the Python <code>lupa</code> package, not stock <code>lua</code> and <code>luajit</code> binaries, and each Lua run paid about 0.02 seconds to start Python first. PyPy was not measured. Run <code>make time</code> on your own machine.</p>
 <h2>How it works</h2>
-<p><code>luawk.lua</code> has three parts.</p>
+<p><code>luawk.lua</code> has four parts.</p>
 <ol>
 <li><code>lex</code> cuts the source into tokens. Strings, long strings, comments and</li>
 </ol>
@@ -186,6 +194,10 @@ data/diabetes.csv      auc 93.49   (768 rows, train on all, test on all)</code><
 <li><code>comp</code> handles <code>[ ... for ... ]</code>. A <code>[</code> that follows a name, a string,</li>
 </ol>
 <p>   <code>)</code>, <code>]</code> or <code>}</code> is an index. Any other <code>[</code> is checked for a <code>for</code>.</p>
+<ol>
+<li><code>interp</code> handles <code>"${e}"</code>: it cuts each <code>e</code> out of the string, runs it</li>
+</ol>
+<p>   through <code>lex</code> and <code>conv</code> like any other code, and joins the pieces    with <code>..</code>.</p>
 <h2>License</h2>
 <p>MIT. See <code>LICENSE.md</code>.</p>
 </body></html>
