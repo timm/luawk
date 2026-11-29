@@ -7,7 +7,8 @@
 -- at the same paren depth opens a block. Every other `{` is a table.
 -- Also: `for x of t {` is `for _, x in ipairs(t) do`.
 --       `let` is `local`; `let f(a) {` is a local function.
---       `x or= e` is `x = x or (e)`, for defaults. `!=` is `~=`.
+--       `x or= e` is `x = x or (e)`, for defaults; also `and=`.
+--       `!=` is `~=`.
 --       "n=${e}" is ("n="..tostring(e)). `continue` is a goto.
 local OPS = {["!="]="~="}
 local KW = {["if"]={" then"," end"}, ["elseif"]={" then"," end"},
@@ -118,8 +119,9 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       local top = assert(table.remove(blocks), "luawk: unbalanced }")
       if top == "}" then E"}" elseif n ~= "else" then E(top); ss = #o+1 end
     elseif x == ";" then flush(); E(x); ss = #o+1
-    elseif x:match"^[%+%-%*/]=$" or x == "..=" or x == "or" and n == "=" then
-      if x == "or" then x = "or="; i = nxt(t, i, 1) end      -- x += e
+    elseif x:match"^[%+%-%*/]=$" or x == "..=" or (x == "or" or x == "and")
+           and n == "=" then                         -- x += e, x or= e
+      if n == "=" then x = x.."="; i = nxt(t, i, 1) end
       local lhs = table.concat(o, "", ss):match"^%s*(.-)%s*$"
       E("= "..lhs.." "..x:sub(1,-2).." (")
       close, cb = pd, #blocks

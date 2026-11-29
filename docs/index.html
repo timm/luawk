@@ -55,6 +55,7 @@ make test                         # run the tests in eg/</code></pre>
 <tr><td><code>a != b</code></td><td><code>a ~= b</code></td></tr>
 <tr><td><code>x += e</code> (also <code>-=</code> <code>*=</code> <code>/=</code> <code>..=</code>)</td><td><code>x = x + (e)</code></td></tr>
 <tr><td><code>x or= e</code></td><td><code>x = x or (e)</code>: a default, set only if <code>x</code> is nil or false</td></tr>
+<tr><td><code>x and= e</code></td><td><code>x = x and (e)</code>: stays true only while every <code>e</code> holds</td></tr>
 <tr><td><code>"n=${e}"</code></td><td><code>("n="..tostring(e))</code>, in <code>"</code> or <code>'</code> strings</td></tr>
 <tr><td><code>continue</code></td><td><code>goto continue</code>, to a label at the loop's end</td></tr>
 <tr><td><code>[e for h]</code></td><td>a new list of <code>e</code>, one per turn of <code>for h</code></td></tr>
@@ -115,7 +116,7 @@ local enuf = require "enuf"      -- finds enuf.lwk</code></pre>
 </ol>
 <p>   <code>for _, x in ipairs({1, 2}) {</code>, not <code>ipairs{1, 2} {</code>. Without the    parens the table looks like the block.</p>
 <ol>
-<li><b><code>x += e</code> and <code>x or= e</code> must end on their own line</b>, or at a <code>;</code></li>
+<li><b><code>x += e</code>, <code>x or= e</code> and <code>x and= e</code> must end on their own line</b>, or at a <code>;</code></li>
 </ol>
 <p>   or <code>}</code>. The translator closes the <code>(e)</code> there.</p>
 <ol>

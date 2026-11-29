@@ -73,6 +73,7 @@ the call.
 | `a != b` | `a ~= b` |
 | `x += e` (also `-=` `*=` `/=` `..=`) | `x = x + (e)` |
 | `x or= e` | `x = x or (e)`: a default, set only if `x` is nil or false |
+| `x and= e` | `x = x and (e)`: stays true only while every `e` holds |
 | `"n=${e}"` | `("n="..tostring(e))`, in `"` or `'` strings |
 | `continue` | `goto continue`, to a label at the loop's end |
 | `[e for h]` | a new list of `e`, one per turn of `for h` |
@@ -193,7 +194,7 @@ to Lua text.
 2. **In a `for`, `if` or `while` header, call with parens.** Write
    `for _, x in ipairs({1, 2}) {`, not `ipairs{1, 2} {`. Without the
    parens the table looks like the block.
-3. **`x += e` and `x or= e` must end on their own line**, or at a `;`
+3. **`x += e`, `x or= e` and `x and= e` must end on their own line**, or at a `;`
    or `}`. The translator closes the `(e)` there.
 4. **`[[` is still a Lua long string.** For a comprehension inside a
    comprehension, write `[ [`.
