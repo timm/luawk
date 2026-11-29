@@ -72,6 +72,7 @@ the call.
 | `a != b` | `a ~= b` |
 | `a && b`, `a \|\| b`, `!a` | `a and b`, `a or b`, `not a` |
 | `x += e` (also `-=` `*=` `/=` `..=`) | `x = x + (e)` |
+| `x \|\|= e` | `x = x or (e)`: a default, set only if `x` is nil or false |
 | `[e for h]` | a new list of `e`, one per turn of `for h` |
 | `[e for h if c]` | the same, keeping only turns where `c` holds |
 | `[k = v for h]` | a new table with `t[k] = v` per turn |
@@ -96,6 +97,15 @@ def mean(t,    n, sum) {
   n, sum = 0, 0
   for _, x in ipairs(t) { n += 1; sum += x }
   return sum / n
+}
+```
+
+Defaults for optional arguments are one line each:
+
+```
+def range(lo, hi, step) {
+  step ||= 1
+  return [i for i = lo, hi, step]
 }
 ```
 
@@ -153,8 +163,8 @@ to Lua text.
 2. **In a `for`, `if` or `while` header, call with parens.** Write
    `for _, x in ipairs({1, 2}) {`, not `ipairs{1, 2} {`. Without the
    parens the table looks like the block.
-3. **`x += e` must end on its own line**, or at a `;` or `}`. The
-   translator closes the `(e)` there.
+3. **`x += e` and `x ||= e` must end on their own line**, or at a `;`
+   or `}`. The translator closes the `(e)` there.
 4. **`[[` is still a Lua long string.** For a comprehension inside a
    comprehension, write `[ [`.
 5. **Comments are `--`.** `#t` is still the length of `t`.

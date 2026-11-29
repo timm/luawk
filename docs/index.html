@@ -54,6 +54,7 @@ make test                         # run the tests in eg/</code></pre>
 <tr><td><code>a != b</code></td><td><code>a ~= b</code></td></tr>
 <tr><td><code>a &amp;&amp; b</code>, <code>a || b</code>, <code>!a</code></td><td><code>a and b</code>, <code>a or b</code>, <code>not a</code></td></tr>
 <tr><td><code>x += e</code> (also <code>-=</code> <code>*=</code> <code>/=</code> <code>..=</code>)</td><td><code>x = x + (e)</code></td></tr>
+<tr><td><code>x ||= e</code></td><td><code>x = x or (e)</code>: a default, set only if <code>x</code> is nil or false</td></tr>
 <tr><td><code>[e for h]</code></td><td>a new list of <code>e</code>, one per turn of <code>for h</code></td></tr>
 <tr><td><code>[e for h if c]</code></td><td>the same, keeping only turns where <code>c</code> holds</td></tr>
 <tr><td><code>[k = v for h]</code></td><td>a new table with <code>t[k] = v</code> per turn</td></tr>
@@ -68,6 +69,11 @@ def Num.add(i, x) { i.n += 1; i.sum += x }      -- call as num:add(3)</code></pr
   n, sum = 0, 0
   for _, x in ipairs(t) { n += 1; sum += x }
   return sum / n
+}</code></pre>
+<p>Defaults for optional arguments are one line each:</p>
+<pre><code>def range(lo, hi, step) {
+  step ||= 1
+  return [i for i = lo, hi, step]
 }</code></pre>
 <p>Functions return tables, because Lua functions return anything.</p>
 <h3>Comprehensions</h3>
@@ -97,9 +103,9 @@ local enuf = require "enuf"       -- finds enuf.lwk</code></pre>
 </ol>
 <p>   <code>for _, x in ipairs({1, 2}) {</code>, not <code>ipairs{1, 2} {</code>. Without the    parens the table looks like the block.</p>
 <ol>
-<li><b><code>x += e</code> must end on its own line</b>, or at a <code>;</code> or <code>}</code>. The</li>
+<li><b><code>x += e</code> and <code>x ||= e</code> must end on their own line</b>, or at a <code>;</code></li>
 </ol>
-<p>   translator closes the <code>(e)</code> there.</p>
+<p>   or <code>}</code>. The translator closes the <code>(e)</code> there.</p>
 <ol>
 <li><b><code>[[</code> is still a Lua long string.</b> For a comprehension inside a</li>
 </ol>

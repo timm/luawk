@@ -6,13 +6,14 @@
 -- One rule: after if/while/for/function/def/else/repeat/do, the first `{`
 -- at the same paren depth opens a block. Every other `{` is a table.
 -- Also: `for x of t {` is `for _, x in ipairs(t) do`.
+--       `x ||= e` is `x = x or (e)`, for defaults.
 local OPS = {["!="]="~=", ["&&"]=" and ", ["||"]=" or ", ["!"]=" not "}
 local KW = {["if"]={" then"," end"}, ["elseif"]={" then"," end"},
   ["while"]={" do"," end"}, ["for"]={" do"," end"}, ["function"]={""," end"},
   ["else"]={""," end"}, ["do"]={""," end"}, ["repeat"]={""," "}}
 local LONG = {["..."]=1,["..="]=1,["=="]=1,["~="]=1,["!="]=1,["<="]=1,
   [">="]=1,[".."]=1,["&&"]=1,["||"]=1,["+="]=1,["-="]=1,["*="]=1,["/="]=1,
-  ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1}
+  ["::"]=1,["//"]=1,["<<"]=1,[">>"]=1,["||="]=1}
 local VALUE = {["]"]=1, [")"]=1, ["}"]=1}   -- a `[` after these is an index
 local WORD  = {["return"]=1, ["and"]=1, ["or"]=1, ["not"]=1, ["in"]=1,
   ["of"]=1}
@@ -66,10 +67,11 @@ local function comp(t, i)            -- [e for h if c], [k = v for h if c]
 end
 
 function conv(t, a, b)               -- tokens a..b -> Lua text
-  local o, blocks, kws, pd, ss, close, i, ofs, forpos =
-      {}, {}, {}, 0, 1, nil, a, 0, nil
+  local o, blocks, kws, pd, ss, close, cb, i, ofs, forpos =
+      {}, {}, {}, 0, 1, nil, 0, a, 0, nil
   local function E(s) o[#o+1] = s end
-  local function flush() if close == pd then E")"; close = nil end end
+  local function flush()             -- end of `x += e`: not inside a `{`
+    if close == pd and cb == #blocks then E")"; close = nil end end
   while i <= b do
     local x, p, n = t[i][1], nxt(t, i, -1), nxt(t, i, 1)
     p, n = p >= a and t[p][1] or nil, n <= b and t[n][1] or nil
@@ -105,9 +107,10 @@ function conv(t, a, b)               -- tokens a..b -> Lua text
       local top = assert(table.remove(blocks), "luawk: unbalanced }")
       if top == "}" then E"}" elseif n ~= "else" then E(top); ss = #o+1 end
     elseif x == ";" then flush(); E(x); ss = #o+1
-    elseif x:match"^[%+%-%*/]=$" or x == "..=" then   -- x += e
-      local lhs = table.concat(o, "", ss):match"^%s*(.-)%s*$"
-      E("= "..lhs.." "..x:sub(1,-2).." ("); close = pd
+    elseif x:match"^[%+%-%*/]=$" or x == "..=" or x == "||=" then -- x += e
+      local lhs, op = table.concat(o, "", ss):match"^%s*(.-)%s*$", x:sub(1,-2)
+      E("= "..lhs.." "..(op == "||" and "or" or op).." (")
+      close, cb = pd, #blocks
     elseif x == "[" and not (p and (VALUE[p] or p:match"^[%w_\"']"
                                     or p:match"%]$") and not WORD[p]) then
       x, i = comp(t, i); E(x)

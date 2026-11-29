@@ -36,6 +36,9 @@ ok("methods", run"local t = {n = 1}; def t.inc(i, by) { i.n += by or 1 }; t:inc(
 ok("&& || !", run"return (1 != 2 && !false) || false" == true)
 ok("-= *= /= ..=", run"local a, s = 10, 'x'; a -= 4; a *= 2; a /= 3; s ..= 'y'; return a .. s" == 4 .. "xy"
                     or run"local a, s = 10, 'x'; a -= 4; a *= 2; a /= 3; s ..= 'y'; return a .. s" == "4.0xy")
+ok("||= defaults", run"local a, t = nil, {}; a ||= 3; a ||= 4; t.n ||= 1 + 1; return a * 10 + t.n" == 32)
+ok("||= {} table", run"local t; t ||= {}; t.n ||= {1,\n 2}; return #t.n" == 2)
+ok("||= replaces false", run"local a = false; a ||= 'x'; return a" == "x")
 ok("+= binds late", run"local a = 2; a *= 1 + 2; return a" == 6)
 
 -- comprehensions
